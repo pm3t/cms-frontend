@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import api from '../../lib/axios';
 import { useParams, Link } from 'react-router-dom';
-import { ChevronLeft, CheckCircle, XCircle, Trash2, Bell, Calendar, Clock, MapPin, ExternalLink, Ban, RotateCcw } from 'lucide-react';
+import { ChevronLeft, CheckCircle, XCircle, Trash2, Bell, Calendar, Clock, MapPin, ExternalLink, Ban, RotateCcw, Download } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { Button } from '../../components/ui/Button';
 
 export default function EventDetails() {
@@ -60,6 +61,35 @@ export default function EventDetails() {
         } catch (err: any) {
             alert(err.response?.data?.error || 'Gagal menghapus pendaftar');
         }
+    };
+
+    const handleExportExcel = () => {
+        if (!event?.registrations || event.registrations.length === 0) {
+            alert('Belum ada data pendaftar untuk di-export.');
+            return;
+        }
+
+        const dataToExport = event.registrations.map((reg: any, index: number) => ({
+            'No#': index + 1,
+            'Nama': reg.name || '',
+            'Email': reg.email || '',
+            'No.HP': reg.phone || '',
+        }));
+
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        worksheet['!cols'] = [
+            { wch: 8 },
+            { wch: 30 },
+            { wch: 30 },
+            { wch: 20 },
+        ];
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Registrants');
+
+        const safeTitle = (event.title || 'Event').replace(/[^a-zA-Z0-9_-]+/g, '_');
+        const timestamp = new Date().toISOString().split('T')[0];
+        XLSX.writeFile(workbook, `Registrants_${safeTitle}_${timestamp}.xlsx`);
     };
 
     const handleSendReminders = async () => {
@@ -152,8 +182,18 @@ export default function EventDetails() {
             </div>
 
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+                <div className="p-5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3 bg-gray-50/50">
                     <h3 className="font-semibold text-gray-800">Registrants ({event.registrations.length})</h3>
+                    <Button
+                        onClick={handleExportExcel}
+                        disabled={event.registrations.length === 0}
+                        variant="outline"
+                        size="sm"
+                        className="bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                    >
+                        <Download className="w-4 h-4 mr-1.5" />
+                        Export Excel
+                    </Button>
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm whitespace-nowrap">
