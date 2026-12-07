@@ -1,9 +1,41 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useParams, Link } from 'react-router-dom';
-import { Calendar, MapPin, CheckCircle, ArrowLeft, Clock } from 'lucide-react';
+import { Calendar, MapPin, CheckCircle, ArrowLeft, Clock, ChevronDown, Search } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { API_BASE_URL } from '../../lib/config';
+
+interface CountryOption {
+    code: string;
+    name: string;
+    dialCode: string;
+    flag: string;
+}
+
+const COUNTRY_CODES: CountryOption[] = [
+    { code: 'ID', name: 'Indonesia', dialCode: '+62', flag: '🇮🇩' },
+    { code: 'SG', name: 'Singapore', dialCode: '+65', flag: '🇸🇬' },
+    { code: 'MY', name: 'Malaysia', dialCode: '+60', flag: '🇲🇾' },
+    { code: 'AU', name: 'Australia', dialCode: '+61', flag: '🇦🇺' },
+    { code: 'US', name: 'United States', dialCode: '+1', flag: '🇺🇸' },
+    { code: 'GB', name: 'United Kingdom', dialCode: '+44', flag: '🇬🇧' },
+    { code: 'NL', name: 'Netherlands', dialCode: '+31', flag: '🇳🇱' },
+    { code: 'JP', name: 'Japan', dialCode: '+81', flag: '🇯🇵' },
+    { code: 'KR', name: 'South Korea', dialCode: '+82', flag: '🇰🇷' },
+    { code: 'CN', name: 'China', dialCode: '+86', flag: '🇨🇳' },
+    { code: 'HK', name: 'Hong Kong', dialCode: '+852', flag: '🇭🇰' },
+    { code: 'TW', name: 'Taiwan', dialCode: '+886', flag: '🇹🇼' },
+    { code: 'TH', name: 'Thailand', dialCode: '+66', flag: '🇹🇭' },
+    { code: 'PH', name: 'Philippines', dialCode: '+63', flag: '🇵🇭' },
+    { code: 'VN', name: 'Vietnam', dialCode: '+84', flag: '🇻🇳' },
+    { code: 'BN', name: 'Brunei', dialCode: '+673', flag: '🇧🇳' },
+    { code: 'IN', name: 'India', dialCode: '+91', flag: '🇮🇳' },
+    { code: 'DE', name: 'Germany', dialCode: '+49', flag: '🇩🇪' },
+    { code: 'FR', name: 'France', dialCode: '+33', flag: '🇫🇷' },
+    { code: 'CA', name: 'Canada', dialCode: '+1', flag: '🇨🇦' },
+    { code: 'NZ', name: 'New Zealand', dialCode: '+64', flag: '🇳🇿' },
+    { code: 'AE', name: 'United Arab Emirates', dialCode: '+971', flag: '🇦🇪' },
+];
 
 function formatSchedule(startDateStr?: string, endDateStr?: string) {
     if (!startDateStr) return null;
@@ -59,6 +91,20 @@ export default function PublicRegistration() {
         phone: '',
         email: ''
     });
+    const [selectedCountry, setSelectedCountry] = useState<CountryOption>(COUNTRY_CODES[0]);
+    const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
+    const [countrySearch, setCountrySearch] = useState('');
+    const countryDropdownRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (countryDropdownRef.current && !countryDropdownRef.current.contains(event.target as Node)) {
+                setCountryDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
 
     useEffect(() => {
         const fetchEvent = async () => {
@@ -77,10 +123,38 @@ export default function PublicRegistration() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setSubmitting(true);
         setErrorMsg('');
+
+        const trimmedName = form.name.trim();
+        const trimmedEmail = form.email.trim();
+        const rawPhone = form.phone.trim();
+
+        if (!trimmedName || !rawPhone || !trimmedEmail) {
+            setErrorMsg('Full Name, Phone Number, dan Email Address wajib diisi.');
+            return;
+        }
+
+        // Normalize phone number with selected country dial code
+        let cleanedPhone = rawPhone.replace(/[\s\-()]/g, '');
+        if (cleanedPhone.startsWith('+')) {
+            // User already entered a full international prefix
+        } else {
+            const dialDigits = selectedCountry.dialCode.replace('+', '');
+            if (cleanedPhone.startsWith('0')) {
+                cleanedPhone = cleanedPhone.replace(/^0+/, '');
+            } else if (cleanedPhone.startsWith(dialDigits) && cleanedPhone.length > dialDigits.length + 5) {
+                cleanedPhone = cleanedPhone.slice(dialDigits.length);
+            }
+            cleanedPhone = `${selectedCountry.dialCode}${cleanedPhone}`;
+        }
+
+        setSubmitting(true);
         try {
-            const res = await axios.post(`${API_BASE_URL}/events/${id}/register`, form);
+            const res = await axios.post(`${API_BASE_URL}/events/${id}/register`, {
+                name: trimmedName,
+                phone: cleanedPhone,
+                email: trimmedEmail,
+            });
             if (res.data?.id) {
                 setRegistrationId(res.data.id);
             }
@@ -91,6 +165,12 @@ export default function PublicRegistration() {
             setSubmitting(false);
         }
     };
+
+    const filteredCountries = COUNTRY_CODES.filter((c) =>
+        c.name.toLowerCase().includes(countrySearch.toLowerCase()) ||
+        c.dialCode.includes(countrySearch) ||
+        c.code.toLowerCase().includes(countrySearch.toLowerCase())
+    );
 
     if (loading) return null;
 
@@ -189,7 +269,9 @@ export default function PublicRegistration() {
                             )}
 
                             <div>
-                                <label className="block text-sm font-medium text-gray-700">Full Name</label>
+                                <label className="block text-sm font-medium text-gray-700">
+                                    Full Name <span className="text-red-500">*</span>
+                                </label>
                                 <div className="mt-1">
                                     <input
                                         required
@@ -203,23 +285,90 @@ export default function PublicRegistration() {
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium text-gray-700">Phone Number</label>
-                                <div className="mt-1">
-                                    <input
-                                        required
-                                        type="tel"
-                                        value={form.phone}
-                                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                                        className="appearance-none block w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                                        placeholder="+62 812..."
-                                    />
+                                <label className="block text-sm font-medium text-gray-700">
+                                    Phone Number <span className="text-red-500">*</span>
+                                </label>
+                                <div className="mt-1 relative" ref={countryDropdownRef}>
+                                    <div className="flex rounded-lg border border-gray-300 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-indigo-500 bg-white">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setCountryDropdownOpen((prev) => !prev);
+                                                setCountrySearch('');
+                                            }}
+                                            className="flex items-center gap-1.5 px-3 py-2.5 border-r border-gray-200 bg-gray-50 hover:bg-gray-100 rounded-l-lg text-sm font-medium text-gray-700 shrink-0 transition-colors"
+                                            aria-label="Pilih kode negara"
+                                        >
+                                            <span className="text-base leading-none">{selectedCountry.flag}</span>
+                                            <span>{selectedCountry.dialCode}</span>
+                                            <ChevronDown className="w-3.5 h-3.5 text-gray-500" />
+                                        </button>
+                                        <input
+                                            required
+                                            type="tel"
+                                            value={form.phone}
+                                            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                                            className="appearance-none block w-full px-3.5 py-2.5 rounded-r-lg focus:outline-none text-gray-900"
+                                            placeholder="812 3456 7890"
+                                        />
+                                    </div>
+
+                                    {countryDropdownOpen && (
+                                        <div className="absolute left-0 mt-1.5 w-72 bg-white border border-gray-200 rounded-xl shadow-xl z-50 overflow-hidden">
+                                            <div className="p-2 border-b border-gray-100 bg-gray-50">
+                                                <div className="relative">
+                                                    <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                                                    <input
+                                                        type="text"
+                                                        value={countrySearch}
+                                                        onChange={(e) => setCountrySearch(e.target.value)}
+                                                        placeholder="Cari negara atau kode..."
+                                                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                                        autoFocus
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="max-h-52 overflow-y-auto divide-y divide-gray-50">
+                                                {filteredCountries.length === 0 ? (
+                                                    <div className="px-3 py-4 text-xs text-center text-gray-400">
+                                                        Negara tidak ditemukan
+                                                    </div>
+                                                ) : (
+                                                    filteredCountries.map((country) => (
+                                                        <button
+                                                            key={`${country.code}-${country.dialCode}`}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setSelectedCountry(country);
+                                                                setCountryDropdownOpen(false);
+                                                            }}
+                                                            className={`w-full flex items-center justify-between px-3 py-2 text-left text-sm hover:bg-indigo-50 transition-colors ${
+                                                                selectedCountry.code === country.code ? 'bg-indigo-50/80 font-semibold text-indigo-700' : 'text-gray-700'
+                                                            }`}
+                                                        >
+                                                            <span className="flex items-center gap-2 truncate">
+                                                                <span className="text-base leading-none">{country.flag}</span>
+                                                                <span className="truncate">{country.name}</span>
+                                                            </span>
+                                                            <span className="text-xs font-mono text-gray-500 ml-2 shrink-0">
+                                                                {country.dialCode}
+                                                            </span>
+                                                        </button>
+                                                    ))
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium text-gray-700">Email Address (Optional)</label>
+                                <label className="block text-sm font-medium text-gray-700">
+                                    Email Address <span className="text-red-500">*</span>
+                                </label>
                                 <div className="mt-1">
                                     <input
+                                        required
                                         type="email"
                                         value={form.email}
                                         onChange={(e) => setForm({ ...form, email: e.target.value })}
