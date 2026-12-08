@@ -396,7 +396,7 @@ export default function PublicRegistration() {
                                         className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 shrink-0 cursor-pointer"
                                     />
                                     <span className="text-xs text-gray-700 leading-relaxed">
-                                        Saya setuju untuk menerima informasi acara dan tindak lanjut pelayanan melalui <strong className="text-emerald-800">WhatsApp</strong> dari <strong className="text-gray-900">{event?.tenant?.name || 'gereja kami'}</strong>. <span className="text-red-500">*</span>
+                                        Saya setuju untuk menerima informasi acara dan tindak lanjut pelayanan melalui <strong className="text-emerald-800">WhatsApp</strong>. <span className="text-red-500">*</span>
                                         <span className="block text-[11px] text-gray-500 mt-1">
                                             Anda dapat berhenti menerima pesan kapan saja dengan membalas STOP.
                                         </span>
