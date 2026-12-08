@@ -89,7 +89,8 @@ export default function PublicRegistration() {
     const [form, setForm] = useState({
         name: '',
         phone: '',
-        email: ''
+        email: '',
+        whatsappOptIn: false
     });
     const [selectedCountry, setSelectedCountry] = useState<CountryOption>(COUNTRY_CODES[0]);
     const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
@@ -134,6 +135,11 @@ export default function PublicRegistration() {
             return;
         }
 
+        if (!form.whatsappOptIn) {
+            setErrorMsg('Silakan centang persetujuan untuk menerima informasi/follow-up melalui WhatsApp.');
+            return;
+        }
+
         // Normalize phone number with selected country dial code
         let cleanedPhone = rawPhone.replace(/[\s\-()]/g, '');
         if (cleanedPhone.startsWith('+')) {
@@ -154,6 +160,7 @@ export default function PublicRegistration() {
                 name: trimmedName,
                 phone: cleanedPhone,
                 email: trimmedEmail,
+                whatsappOptIn: form.whatsappOptIn,
             });
             if (res.data?.id) {
                 setRegistrationId(res.data.id);
@@ -376,6 +383,25 @@ export default function PublicRegistration() {
                                         placeholder="john@example.com"
                                     />
                                 </div>
+                            </div>
+
+                            <div className="p-3.5 bg-emerald-50/70 border border-emerald-200/80 rounded-xl">
+                                <label htmlFor="whatsapp-opt-in" className="flex items-start gap-3 cursor-pointer">
+                                    <input
+                                        id="whatsapp-opt-in"
+                                        type="checkbox"
+                                        required
+                                        checked={form.whatsappOptIn}
+                                        onChange={(e) => setForm({ ...form, whatsappOptIn: e.target.checked })}
+                                        className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 shrink-0 cursor-pointer"
+                                    />
+                                    <span className="text-xs text-gray-700 leading-relaxed">
+                                        I agree to receive service follow-ups and event updates via <strong className="text-emerald-800">WhatsApp</strong> from <strong className="text-gray-900">{event?.tenant?.name || 'our church'}</strong>. <span className="text-red-500">*</span>
+                                        <span className="block text-[11px] text-gray-500 mt-1">
+                                            You can opt out at any time by replying STOP.
+                                        </span>
+                                    </span>
+                                </label>
                             </div>
 
                             <Button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 shadow-md" disabled={submitting}>
