@@ -29,23 +29,16 @@ export default function Login() {
     const loginMutation = useLogin();
     const scannerRef = useRef<Html5QrcodeScanner | null>(null);
 
-    // 1. On mount: check URL parameters first (?ChurchId=...), then fallback to localStorage
+    // 1. On mount: only auto-fill if URL parameter (?ChurchId=...) is present
     useEffect(() => {
         const fromUrl = getChurchIdFromLocation();
         if (fromUrl && fromUrl.trim()) {
             const parsed = fromUrl.trim().toLowerCase();
             setTenantId(parsed);
-            localStorage.setItem('cms_tenant_id', parsed);
             setStatusMessage({
                 text: `Terhubung ke gereja "${parsed}" melalui parameter URL`,
                 type: 'success'
             });
-            return;
-        }
-
-        const saved = localStorage.getItem('cms_tenant_id');
-        if (saved && saved.trim()) {
-            setTenantId(saved.trim());
         }
     }, []);
 
@@ -233,7 +226,7 @@ export default function Login() {
                         <div className="relative">
                             <Input
                                 type="text"
-                                placeholder="Contoh: gpdi-vmm atau grace-community"
+                                placeholder="Masukkan kode gereja Anda"
                                 value={tenantId}
                                 onChange={(e) => setTenantId(e.target.value)}
                                 required
@@ -241,7 +234,10 @@ export default function Login() {
                             {tenantId && (
                                 <button
                                     type="button"
-                                    onClick={() => setTenantId('')}
+                                    onClick={() => {
+                                        setTenantId('');
+                                        localStorage.removeItem('cms_tenant_id');
+                                    }}
                                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
                                     title="Hapus kode gereja"
                                 >
@@ -358,7 +354,7 @@ export default function Login() {
                                         </div>
                                         <input
                                             type="text"
-                                            placeholder="Contoh: https://app.eklesia.id?ChurchId=gpdi-vmm"
+                                            placeholder="Contoh: https://app.eklesia.id?ChurchId=kode-gereja"
                                             value={manualInput}
                                             onChange={(e) => setManualInput(e.target.value)}
                                             className="w-full pl-9 pr-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
