@@ -14,27 +14,27 @@ interface CountryOption {
 
 const COUNTRY_CODES: CountryOption[] = [
     { code: 'ID', name: 'Indonesia', dialCode: '+62', flag: '🇮🇩' },
-    { code: 'SG', name: 'Singapore', dialCode: '+65', flag: '🇸🇬' },
+    { code: 'SG', name: 'Singapura', dialCode: '+65', flag: '🇸🇬' },
     { code: 'MY', name: 'Malaysia', dialCode: '+60', flag: '🇲🇾' },
     { code: 'AU', name: 'Australia', dialCode: '+61', flag: '🇦🇺' },
-    { code: 'US', name: 'United States', dialCode: '+1', flag: '🇺🇸' },
-    { code: 'GB', name: 'United Kingdom', dialCode: '+44', flag: '🇬🇧' },
-    { code: 'NL', name: 'Netherlands', dialCode: '+31', flag: '🇳🇱' },
-    { code: 'JP', name: 'Japan', dialCode: '+81', flag: '🇯🇵' },
-    { code: 'KR', name: 'South Korea', dialCode: '+82', flag: '🇰🇷' },
-    { code: 'CN', name: 'China', dialCode: '+86', flag: '🇨🇳' },
+    { code: 'US', name: 'Amerika Serikat', dialCode: '+1', flag: '🇺🇸' },
+    { code: 'GB', name: 'Inggris', dialCode: '+44', flag: '🇬🇧' },
+    { code: 'NL', name: 'Belanda', dialCode: '+31', flag: '🇳🇱' },
+    { code: 'JP', name: 'Jepang', dialCode: '+81', flag: '🇯🇵' },
+    { code: 'KR', name: 'Korea Selatan', dialCode: '+82', flag: '🇰🇷' },
+    { code: 'CN', name: 'Tiongkok', dialCode: '+86', flag: '🇨🇳' },
     { code: 'HK', name: 'Hong Kong', dialCode: '+852', flag: '🇭🇰' },
     { code: 'TW', name: 'Taiwan', dialCode: '+886', flag: '🇹🇼' },
     { code: 'TH', name: 'Thailand', dialCode: '+66', flag: '🇹🇭' },
-    { code: 'PH', name: 'Philippines', dialCode: '+63', flag: '🇵🇭' },
+    { code: 'PH', name: 'Filipina', dialCode: '+63', flag: '🇵🇭' },
     { code: 'VN', name: 'Vietnam', dialCode: '+84', flag: '🇻🇳' },
-    { code: 'BN', name: 'Brunei', dialCode: '+673', flag: '🇧🇳' },
+    { code: 'BN', name: 'Brunei Darussalam', dialCode: '+673', flag: '🇧🇳' },
     { code: 'IN', name: 'India', dialCode: '+91', flag: '🇮🇳' },
-    { code: 'DE', name: 'Germany', dialCode: '+49', flag: '🇩🇪' },
-    { code: 'FR', name: 'France', dialCode: '+33', flag: '🇫🇷' },
-    { code: 'CA', name: 'Canada', dialCode: '+1', flag: '🇨🇦' },
-    { code: 'NZ', name: 'New Zealand', dialCode: '+64', flag: '🇳🇿' },
-    { code: 'AE', name: 'United Arab Emirates', dialCode: '+971', flag: '🇦🇪' },
+    { code: 'DE', name: 'Jerman', dialCode: '+49', flag: '🇩🇪' },
+    { code: 'FR', name: 'Prancis', dialCode: '+33', flag: '🇫🇷' },
+    { code: 'CA', name: 'Kanada', dialCode: '+1', flag: '🇨🇦' },
+    { code: 'NZ', name: 'Selandia Baru', dialCode: '+64', flag: '🇳🇿' },
+    { code: 'AE', name: 'Uni Emirat Arab', dialCode: '+971', flag: '🇦🇪' },
 ];
 
 function formatSchedule(startDateStr?: string, endDateStr?: string) {
@@ -115,7 +115,7 @@ export default function PublicRegistration() {
                 setLoading(false);
             } catch (err) {
                 console.error("Failed to fetch event info", err);
-                setErrorMsg("Event not found or registration is closed.");
+                setErrorMsg("Acara tidak ditemukan atau pendaftaran telah ditutup.");
                 setLoading(false);
             }
         };
@@ -131,12 +131,12 @@ export default function PublicRegistration() {
         const rawPhone = form.phone.trim();
 
         if (!trimmedName || !rawPhone || !trimmedEmail) {
-            setErrorMsg('Full Name, Phone Number, dan Email Address wajib diisi.');
+            setErrorMsg('Nama Lengkap, Nomor HP / WhatsApp, dan Alamat Email wajib diisi.');
             return;
         }
 
         if (!form.whatsappOptIn) {
-            setErrorMsg('Silakan centang persetujuan untuk menerima informasi/follow-up melalui WhatsApp.');
+            setErrorMsg('Silakan centang persetujuan untuk menerima informasi dan tindak lanjut pelayanan melalui WhatsApp.');
             return;
         }
 
@@ -167,7 +167,7 @@ export default function PublicRegistration() {
             }
             setSuccess(true);
         } catch (error: any) {
-            setErrorMsg(error.response?.data?.error || 'Registration failed. The event might be full or closed.');
+            setErrorMsg(error.response?.data?.error || 'Pendaftaran gagal. Kuota acara mungkin sudah penuh atau pendaftaran telah ditutup.');
         } finally {
             setSubmitting(false);
         }
@@ -254,7 +254,7 @@ export default function PublicRegistration() {
                                     <p className="text-xs text-gray-500 font-bold mb-2">Tunjukkan QR Code ini kepada petugas check-in:</p>
                                     <img 
                                         src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${registrationId}`} 
-                                        alt="Registration QR Code"
+                                        alt="QR Code Pendaftaran"
                                         className="w-44 h-44 border-2 border-white rounded-lg shadow-sm"
                                     />
                                     <p className="text-[10px] text-gray-400 mt-2 font-mono">{registrationId}</p>
@@ -277,7 +277,7 @@ export default function PublicRegistration() {
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700">
-                                    Full Name <span className="text-red-500">*</span>
+                                    Nama Lengkap <span className="text-red-500">*</span>
                                 </label>
                                 <div className="mt-1">
                                     <input
@@ -286,14 +286,14 @@ export default function PublicRegistration() {
                                         value={form.name}
                                         onChange={(e) => setForm({ ...form, name: e.target.value })}
                                         className="appearance-none block w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                                        placeholder="John Doe"
+                                        placeholder="Masukkan nama lengkap Anda"
                                     />
                                 </div>
                             </div>
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700">
-                                    Phone Number <span className="text-red-500">*</span>
+                                    Nomor HP / WhatsApp <span className="text-red-500">*</span>
                                 </label>
                                 <div className="mt-1 relative" ref={countryDropdownRef}>
                                     <div className="flex rounded-lg border border-gray-300 focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-indigo-500 bg-white">
@@ -371,7 +371,7 @@ export default function PublicRegistration() {
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700">
-                                    Email Address <span className="text-red-500">*</span>
+                                    Alamat Email <span className="text-red-500">*</span>
                                 </label>
                                 <div className="mt-1">
                                     <input
@@ -380,7 +380,7 @@ export default function PublicRegistration() {
                                         value={form.email}
                                         onChange={(e) => setForm({ ...form, email: e.target.value })}
                                         className="appearance-none block w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                                        placeholder="john@example.com"
+                                        placeholder="nama@email.com"
                                     />
                                 </div>
                             </div>
@@ -396,16 +396,16 @@ export default function PublicRegistration() {
                                         className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 shrink-0 cursor-pointer"
                                     />
                                     <span className="text-xs text-gray-700 leading-relaxed">
-                                        I agree to receive service follow-ups and event updates via <strong className="text-emerald-800">WhatsApp</strong> from <strong className="text-gray-900">{event?.tenant?.name || 'our church'}</strong>. <span className="text-red-500">*</span>
+                                        Saya setuju untuk menerima informasi acara dan tindak lanjut pelayanan melalui <strong className="text-emerald-800">WhatsApp</strong> dari <strong className="text-gray-900">{event?.tenant?.name || 'gereja kami'}</strong>. <span className="text-red-500">*</span>
                                         <span className="block text-[11px] text-gray-500 mt-1">
-                                            You can opt out at any time by replying STOP.
+                                            Anda dapat berhenti menerima pesan kapan saja dengan membalas STOP.
                                         </span>
                                     </span>
                                 </label>
                             </div>
 
                             <Button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 shadow-md" disabled={submitting}>
-                                {submitting ? 'Processing...' : 'Register Now'}
+                                {submitting ? 'Memproses...' : 'Daftar Sekarang'}
                             </Button>
                         </form>
                     )}
