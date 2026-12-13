@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
-import { ArrowLeft, Camera, Users, BookOpen, Save, Trash2, Plus, ShieldCheck, MapPin } from 'lucide-react';
+import { ArrowLeft, Camera, Users, BookOpen, Save, Trash2, Plus, ShieldCheck, MapPin, UserCheck } from 'lucide-react';
 import api from '../../lib/axios';
 import { resolveFileUrl } from '../../lib/config';
 import LocationPickerModal from './LocationPickerModal';
@@ -42,6 +42,7 @@ export default function MemberProfile() {
         address: '',
         email: '',
         phone: '',
+        memberType: 'MEMBER',
         status: 'ACTIVE',
         category: 'ADULT',
         isPrivate: false,
@@ -117,6 +118,7 @@ export default function MemberProfile() {
                 address: memRes.value.data.address || '',
                 email: memRes.value.data.email || '',
                 phone: memRes.value.data.phone || '',
+                memberType: memRes.value.data.memberType || 'MEMBER',
                 status: memRes.value.data.status || 'ACTIVE',
                 category: memRes.value.data.category || 'ADULT',
                 isPrivate: memRes.value.data.isPrivate || false,
@@ -163,6 +165,17 @@ export default function MemberProfile() {
     const handleTabChange = (tab: 'profile' | 'family' | 'sacraments' | 'skills') => {
         setActiveTab(tab);
         if (tab === 'skills') fetchSkills();
+    };
+
+    const handlePromoteToMember = async () => {
+        if (!confirm(`Ubah tipe keanggotaan "${member.firstName} ${member.lastName || ''}" menjadi Jemaat tetap?`)) return;
+        try {
+            await api.patch(`/members/${id}`, { memberType: 'MEMBER' });
+            alert('Berhasil diubah menjadi Jemaat!');
+            fetchData();
+        } catch (err: any) {
+            alert('Gagal mengubah tipe keanggotaan: ' + (err.response?.data?.error || err.message));
+        }
     };
 
     const handleSaveProfile = async () => {
@@ -351,9 +364,32 @@ export default function MemberProfile() {
                         <h1 className="text-2xl font-bold text-gray-900">{member.firstName} {member.lastName}</h1>
                         <p className="text-gray-500 font-medium">{member.email || 'No email registered'} • {member.phone || 'No phone'}</p>
 
-                        <div className="flex gap-2 mt-3">
+                        <div className="flex flex-wrap items-center gap-2 mt-3">
+                            <span className={`px-3 py-1 text-xs font-bold rounded-full ${
+                                (member.memberType || 'MEMBER') === 'MEMBER'
+                                    ? 'bg-indigo-100 text-indigo-700'
+                                    : member.memberType === 'SYMPATHIZER'
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-purple-100 text-purple-700'
+                            }`}>
+                                {(member.memberType || 'MEMBER') === 'MEMBER'
+                                    ? 'Jemaat'
+                                    : member.memberType === 'SYMPATHIZER'
+                                        ? 'Simpatisan'
+                                        : 'Tamu'}
+                            </span>
                             <span className="px-3 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-full">{member.status}</span>
                             <span className="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-bold rounded-full">{member.category}</span>
+                            {(member.memberType === 'SYMPATHIZER' || member.memberType === 'VISITOR') && (
+                                <button
+                                    type="button"
+                                    onClick={handlePromoteToMember}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-full shadow-xs transition-colors cursor-pointer"
+                                >
+                                    <UserCheck className="w-3.5 h-3.5" />
+                                    Jadikan Jemaat
+                                </button>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -398,6 +434,7 @@ export default function MemberProfile() {
                                         address: member.address || '',
                                         email: member.email || '',
                                         phone: member.phone || '',
+                                        memberType: member.memberType || 'MEMBER',
                                         status: member.status || 'ACTIVE',
                                         category: member.category || 'ADULT',
                                         isPrivate: member.isPrivate || false,
@@ -507,6 +544,31 @@ export default function MemberProfile() {
                                 onChange={e => setEditForm({ ...editForm, phone: e.target.value })}
                                 readOnly={!isEditing} 
                             />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Tipe Keanggotaan</label>
+                            {isEditing ? (
+                                <select
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-primary-500 focus:outline-none"
+                                    value={editForm.memberType || 'MEMBER'}
+                                    onChange={e => setEditForm({ ...editForm, memberType: e.target.value })}
+                                >
+                                    <option value="MEMBER">Jemaat</option>
+                                    <option value="SYMPATHIZER">Simpatisan</option>
+                                    <option value="VISITOR">Tamu / Pengunjung Baru</option>
+                                </select>
+                            ) : (
+                                <Input
+                                    value={
+                                        (member.memberType || 'MEMBER') === 'MEMBER'
+                                            ? 'Jemaat'
+                                            : member.memberType === 'SYMPATHIZER'
+                                                ? 'Simpatisan'
+                                                : 'Tamu / Pengunjung Baru'
+                                    }
+                                    readOnly
+                                />
+                            )}
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>

@@ -10,9 +10,18 @@ import ImportMembersModal from './ImportMembersModal';
 import AddMemberModal from './AddMemberModal';
 import { resolveFileUrl } from '../../lib/config';
 
+export type MemberTypeFilter = 'ALL' | 'MEMBER' | 'SYMPATHIZER' | 'VISITOR';
+
+const MEMBER_TYPE_META: Record<'MEMBER' | 'SYMPATHIZER' | 'VISITOR', { label: string; badgeClass: string }> = {
+    MEMBER: { label: 'Jemaat', badgeClass: 'bg-indigo-100 text-indigo-700' },
+    SYMPATHIZER: { label: 'Simpatisan', badgeClass: 'bg-amber-100 text-amber-800' },
+    VISITOR: { label: 'Tamu', badgeClass: 'bg-purple-100 text-purple-700' },
+};
+
 export default function MembersDirectory() {
     const [members, setMembers] = useState<any[]>([]);
     const [search, setSearch] = useState('');
+    const [memberTypeFilter, setMemberTypeFilter] = useState<MemberTypeFilter>('ALL');
     const [loading, setLoading] = useState(true);
     const [isImportOpen, setIsImportOpen] = useState(false);
     const [isAddOpen, setIsAddOpen] = useState(false);
@@ -29,11 +38,25 @@ export default function MembersDirectory() {
 
     useEffect(() => { fetchMembers(); }, []);
 
-    const filteredMembers = members.filter(m =>
-        m.firstName.toLowerCase().includes(search.toLowerCase()) ||
-        m.lastName?.toLowerCase().includes(search.toLowerCase()) ||
-        m.email?.toLowerCase().includes(search.toLowerCase())
-    );
+    const counts = {
+        ALL: members.length,
+        MEMBER: members.filter(m => (m.memberType || 'MEMBER') === 'MEMBER').length,
+        SYMPATHIZER: members.filter(m => m.memberType === 'SYMPATHIZER').length,
+        VISITOR: members.filter(m => m.memberType === 'VISITOR').length,
+    };
+
+    const filteredMembers = members.filter(m => {
+        const type = m.memberType || 'MEMBER';
+        const matchesType = memberTypeFilter === 'ALL' || type === memberTypeFilter;
+        const q = search.toLowerCase();
+        const matchesSearch =
+            !q ||
+            m.firstName.toLowerCase().includes(q) ||
+            m.lastName?.toLowerCase().includes(q) ||
+            m.email?.toLowerCase().includes(q) ||
+            m.phone?.toLowerCase().includes(q);
+        return matchesType && matchesSearch;
+    });
 
     // Pagination logic
     const getTenantId = () => {
@@ -120,22 +143,26 @@ export default function MembersDirectory() {
             return;
         }
 
-        const dataToExport = filteredMembers.map(m => ({
-            firstName: m.firstName,
-            lastName: m.lastName || '',
-            gender: m.gender || '',
-            birthDate: m.birthDate ? new Date(m.birthDate).toISOString().split('T')[0] : '',
-            email: m.email || '',
-            phone: m.phone || '',
-            address: m.address || '',
-            status: m.status,
-            category: m.category,
-            isPrivate: m.isPrivate ? 'TRUE' : 'FALSE',
-        }));
+        const dataToExport = filteredMembers.map(m => {
+            const mType = (m.memberType || 'MEMBER') as 'MEMBER' | 'SYMPATHIZER' | 'VISITOR';
+            return {
+                firstName: m.firstName,
+                lastName: m.lastName || '',
+                memberType: MEMBER_TYPE_META[mType]?.label || 'Jemaat',
+                gender: m.gender || '',
+                birthDate: m.birthDate ? new Date(m.birthDate).toISOString().split('T')[0] : '',
+                email: m.email || '',
+                phone: m.phone || '',
+                address: m.address || '',
+                status: m.status,
+                category: m.category,
+                isPrivate: m.isPrivate ? 'TRUE' : 'FALSE',
+            };
+        });
 
         const worksheet = XLSX.utils.json_to_sheet(dataToExport);
         worksheet['!cols'] = [
-            { wch: 15 }, { wch: 15 }, { wch: 10 }, { wch: 15 },
+            { wch: 15 }, { wch: 15 }, { wch: 14 }, { wch: 10 }, { wch: 15 },
             { wch: 25 }, { wch: 15 }, { wch: 30 }, { wch: 12 },
             { wch: 12 }, { wch: 10 }
         ];
@@ -152,7 +179,7 @@ export default function MembersDirectory() {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
                     <h2 className="text-2xl font-bold text-gray-900">Members Directory</h2>
-                    <p className="text-gray-500 text-sm mt-1">Manage congregations, families, and membership statuses.</p>
+                    <p className="text-gray-500 text-sm mt-1">Kelola data jemaat, simpatisan, tamu, dan status keanggotaan.</p>
                 </div>
                 <div className="flex gap-2 w-full sm:w-auto">
                     <Button variant="outline" onClick={handleExportToExcel}>
@@ -165,9 +192,42 @@ export default function MembersDirectory() {
                     </Button>
                     <Button onClick={() => setIsAddOpen(true)}>
                         <UserPlus className="w-4 h-4 mr-2" />
-                        Add Member
+                        {memberTypeFilter === 'SYMPATHIZER' ? 'Tambah Simpatisan' : memberTypeFilter === 'VISITOR' ? 'Tambah Tamu' : 'Add Member'}
                     </Button>
                 </div>
+            </div>
+
+            {/* Member Type Tabs (Jemaat / Simpatisan / Tamu) */}
+            <div className="flex flex-wrap gap-2">
+                {([
+                    { key: 'ALL', label: 'Semua', activeClass: 'bg-gray-900 text-white border-gray-900', countClass: 'bg-white/20 text-white' },
+                    { key: 'MEMBER', label: 'Jemaat', activeClass: 'bg-indigo-600 text-white border-indigo-600', countClass: 'bg-white/20 text-white' },
+                    { key: 'SYMPATHIZER', label: 'Simpatisan', activeClass: 'bg-amber-600 text-white border-amber-600', countClass: 'bg-white/20 text-white' },
+                    { key: 'VISITOR', label: 'Tamu', activeClass: 'bg-purple-600 text-white border-purple-600', countClass: 'bg-white/20 text-white' },
+                ] as const).map(tab => {
+                    const isActive = memberTypeFilter === tab.key;
+                    return (
+                        <button
+                            key={tab.key}
+                            type="button"
+                            onClick={() => {
+                                setMemberTypeFilter(tab.key);
+                                setCurrentPage(1);
+                                setSelectedIds(new Set());
+                            }}
+                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all cursor-pointer ${
+                                isActive
+                                    ? `${tab.activeClass} shadow-sm`
+                                    : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50 hover:text-gray-900'
+                            }`}
+                        >
+                            <span>{tab.label}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${isActive ? tab.countClass : 'bg-gray-100 text-gray-600'}`}>
+                                {counts[tab.key]}
+                            </span>
+                        </button>
+                    );
+                })}
             </div>
 
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
@@ -224,6 +284,7 @@ export default function MembersDirectory() {
                                     />
                                 </th>
                                 <th className="px-4 py-4">Name</th>
+                                <th className="px-4 py-4">Tipe</th>
                                 <th className="px-4 py-4">Status</th>
                                 <th className="px-4 py-4">Category</th>
                                 <th className="px-4 py-4">Contact</th>
@@ -234,15 +295,17 @@ export default function MembersDirectory() {
                         <tbody className="divide-y divide-gray-100">
                             {loading ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-12 text-center text-gray-500">Loading directory...</td>
+                                    <td colSpan={8} className="px-6 py-12 text-center text-gray-500">Loading directory...</td>
                                 </tr>
                             ) : paginatedMembers.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-12 text-center text-gray-500">No members found matching the current filters.</td>
+                                    <td colSpan={8} className="px-6 py-12 text-center text-gray-500">No members found matching the current filters.</td>
                                 </tr>
                             ) : (
                                 paginatedMembers.map(m => {
                                     const isSelected = selectedIds.has(m.id);
+                                    const mType = (m.memberType || 'MEMBER') as 'MEMBER' | 'SYMPATHIZER' | 'VISITOR';
+                                    const typeMeta = MEMBER_TYPE_META[mType] || MEMBER_TYPE_META.MEMBER;
                                     return (
                                         <tr
                                             key={m.id}
@@ -271,6 +334,11 @@ export default function MembersDirectory() {
                                                     )}
                                                     {m.firstName} {m.lastName}
                                                 </div>
+                                            </td>
+                                            <td className="px-4 py-4">
+                                                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${typeMeta.badgeClass}`}>
+                                                    {typeMeta.label}
+                                                </span>
                                             </td>
                                             <td className="px-4 py-4">
                                                 <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${m.status === 'ACTIVE' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
@@ -334,6 +402,7 @@ export default function MembersDirectory() {
                 isOpen={isAddOpen}
                 onClose={() => setIsAddOpen(false)}
                 onSuccess={fetchMembers}
+                defaultMemberType={memberTypeFilter === 'ALL' ? 'MEMBER' : memberTypeFilter}
             />
         </div>
     );

@@ -8,9 +8,10 @@ interface AddMemberModalProps {
     isOpen: boolean;
     onClose: () => void;
     onSuccess: () => void;
+    defaultMemberType?: 'MEMBER' | 'SYMPATHIZER' | 'VISITOR';
 }
 
-export default function AddMemberModal({ isOpen, onClose, onSuccess }: AddMemberModalProps) {
+export default function AddMemberModal({ isOpen, onClose, onSuccess, defaultMemberType = 'MEMBER' }: AddMemberModalProps) {
     const [formData, setFormData] = useState({
         firstName: '',
         lastName: '',
@@ -18,6 +19,7 @@ export default function AddMemberModal({ isOpen, onClose, onSuccess }: AddMember
         email: '',
         phone: '',
         gender: 'M',
+        memberType: defaultMemberType,
         status: 'ACTIVE',
         category: 'ADULT',
         birthDate: '',
@@ -32,6 +34,7 @@ export default function AddMemberModal({ isOpen, onClose, onSuccess }: AddMember
 
     useEffect(() => {
         if (isOpen) {
+            setFormData(prev => ({ ...prev, memberType: defaultMemberType }));
             api.get('/tenant/profile')
                 .then(res => {
                     if (res.data?.ageGroupRules && Array.isArray(res.data.ageGroupRules)) {
@@ -40,7 +43,7 @@ export default function AddMemberModal({ isOpen, onClose, onSuccess }: AddMember
                 })
                 .catch(err => console.error('Failed to fetch age group rules:', err));
         }
-    }, [isOpen]);
+    }, [isOpen, defaultMemberType]);
 
     const calculateCategory = (birthDateStr: string) => {
         if (!birthDateStr) return formData.category;
@@ -122,6 +125,31 @@ export default function AddMemberModal({ isOpen, onClose, onSuccess }: AddMember
 
                 <div className="p-6 overflow-y-auto">
                     <form id="add-member-form" onSubmit={handleSubmit} className="space-y-5">
+                        {/* Tipe Keanggotaan */}
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1.5">Tipe Keanggotaan</label>
+                            <div className="grid grid-cols-3 gap-2">
+                                {([
+                                    { value: 'MEMBER', label: 'Jemaat', activeClass: 'bg-indigo-50 border-indigo-500 text-indigo-700' },
+                                    { value: 'SYMPATHIZER', label: 'Simpatisan', activeClass: 'bg-amber-50 border-amber-500 text-amber-800' },
+                                    { value: 'VISITOR', label: 'Tamu', activeClass: 'bg-purple-50 border-purple-500 text-purple-700' },
+                                ] as const).map(opt => (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() => setFormData({ ...formData, memberType: opt.value })}
+                                        className={`py-2 px-3 rounded-lg border text-sm font-semibold transition-all cursor-pointer ${
+                                            formData.memberType === opt.value
+                                                ? opt.activeClass
+                                                : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                                        }`}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
                         <div className="grid grid-cols-2 gap-5">
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">First Name *</label>
