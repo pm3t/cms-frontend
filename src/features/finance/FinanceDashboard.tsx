@@ -13,8 +13,9 @@ import FinanceProjects from './FinanceProjects';
 import FinancePledges from './FinancePledges';
 import FinanceBudget from './FinanceBudget';
 import DonorStatements from './DonorStatements';
+import FinanceCategories from './FinanceCategories';
 
-type Tab = 'TRANSACTIONS' | 'PROJECTS' | 'PLEDGES' | 'BUDGET' | 'DONORS';
+type Tab = 'TRANSACTIONS' | 'CATEGORIES' | 'PROJECTS' | 'PLEDGES' | 'BUDGET' | 'DONORS';
 
 export default function FinanceDashboard() {
     const [activeTab, setActiveTab] = useState<Tab>('TRANSACTIONS');
@@ -161,8 +162,8 @@ export default function FinanceDashboard() {
             </div>
 
             {/* Tabs */}
-            <div className="flex border-b border-gray-200 no-print">
-                {(['TRANSACTIONS', 'PROJECTS', 'PLEDGES', 'BUDGET', 'DONORS'] as const).map(tab => (
+            <div className="flex border-b border-gray-200 no-print overflow-x-auto">
+                {(['TRANSACTIONS', 'CATEGORIES', 'PROJECTS', 'PLEDGES', 'BUDGET', 'DONORS'] as const).map(tab => (
                     <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
@@ -356,6 +357,7 @@ export default function FinanceDashboard() {
                 </>
             )}
 
+            {activeTab === 'CATEGORIES' && <FinanceCategories />}
             {activeTab === 'PROJECTS' && <FinanceProjects />}
             {activeTab === 'PLEDGES' && <FinancePledges />}
             {activeTab === 'BUDGET' && <FinanceBudget />}

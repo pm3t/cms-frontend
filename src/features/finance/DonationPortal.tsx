@@ -11,6 +11,7 @@ export default function DonationPortal() {
     
     // Form state
     const [amount, setAmount] = useState('');
+    const [selectedCategory, setSelectedCategory] = useState('');
     const [projectId, setProjectId] = useState('');
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
@@ -22,6 +23,9 @@ export default function DonationPortal() {
             api.get('/public/church/' + churchId)
                 .then(res => {
                     setChurch(res.data);
+                    if (res.data?.offeringCategories?.length > 0) {
+                        setSelectedCategory(res.data.offeringCategories[0].name);
+                    }
                     setLoading(false);
                 })
                 .catch(err => {
@@ -37,11 +41,12 @@ export default function DonationPortal() {
         
         setSubmitting(true);
         try {
+            const finalCategory = selectedCategory || 'Persembahan Umum';
             const res = await api.post('/public/church/' + churchId + '/give', {
                 amount: parseFloat(amount),
                 projectId: projectId || undefined,
-                category: 'DONATION',
-                description: description || 'Donasi umum',
+                category: finalCategory,
+                description: description || finalCategory,
                 donorName: name,
                 donorEmail: email
             });
@@ -100,17 +105,43 @@ export default function DonationPortal() {
                         </div>
                     </div>
 
+                    {/* Offering Category Selection */}
+                    {church.offeringCategories && church.offeringCategories.length > 0 && (
+                        <div className="space-y-2">
+                            <label className="block text-xs font-bold text-gray-500">Jenis Persembahan</label>
+                            <div className="flex flex-wrap gap-2">
+                                {church.offeringCategories.map((cat: any) => {
+                                    const active = selectedCategory === cat.name;
+                                    return (
+                                        <button
+                                            key={cat.id}
+                                            type="button"
+                                            onClick={() => setSelectedCategory(cat.name)}
+                                            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                                                active
+                                                    ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                                    : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-blue-50 hover:border-blue-200'
+                                            }`}
+                                        >
+                                            {cat.name}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {/* Project Selection */}
                         <div className="space-y-1.5">
-                            <label className="block text-xs font-bold text-gray-500">Tujuan Donasi</label>
+                            <label className="block text-xs font-bold text-gray-500">Proyek / Tujuan Khusus (Opsional)</label>
                             <div className="relative">
                                 <select 
                                     value={projectId} 
                                     onChange={e => setProjectId(e.target.value)}
                                     className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none appearance-none"
                                 >
-                                    <option value="">Donasi Umum</option>
+                                    <option value="">Umum (Tanpa Proyek Khusus)</option>
                                     {church.donationProjects.map((p: any) => (
                                         <option key={p.id} value={p.id}>{p.name}</option>
                                     ))}

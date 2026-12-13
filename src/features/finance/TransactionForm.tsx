@@ -25,25 +25,30 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
     const [members, setMembers] = useState<any[]>([]);
     const [projects, setProjects] = useState<any[]>([]);
     const [pledges, setPledges] = useState<any[]>([]);
-    const [existingCategories, setExistingCategories] = useState<string[]>([]);
+    const [offeringCategories, setOfferingCategories] = useState<any[]>([]);
+    const [expenseCategories, setExpenseCategories] = useState<string[]>([]);
 
     React.useEffect(() => {
         if (isOpen) {
-            api.get('/members').then(res => setMembers(res.data));
-            api.get('/finance/advanced/projects').then(res => setProjects(res.data));
-            api.get('/finance/advanced/pledges').then(res => setPledges(res.data));
-            
+            api.get('/members').then(res => setMembers(res.data)).catch(() => {});
+            api.get('/finance/advanced/projects').then(res => setProjects(res.data)).catch(() => {});
+            api.get('/finance/advanced/pledges').then(res => setPledges(res.data)).catch(() => {});
+
             const currentYear = new Date().getFullYear();
-            api.get('/finance/advanced/budgets', { params: { year: currentYear } })
-                .then(res => {
-                    if (Array.isArray(res.data)) {
-                        const cats = res.data.map((v: any) => v.category);
-                        // Filter unique categories
-                        const uniqueCats = Array.from(new Set(cats));
-                        setExistingCategories(uniqueCats);
-                    }
-                })
-                .catch(err => console.error(err));
+            Promise.allSettled([
+                api.get('/finance/categories', { params: { activeOnly: 'true' } }),
+                api.get('/finance/advanced/budgets', { params: { year: currentYear } })
+            ]).then(([catRes, budgetRes]) => {
+                const cats = catRes.status === 'fulfilled' && Array.isArray(catRes.value.data) ? catRes.value.data : [];
+                const offerCats = cats.filter((c: any) => c.type === 'OFFERING');
+                const expCatsFromMaster = cats.filter((c: any) => c.type === 'EXPENSE').map((c: any) => c.name);
+                const expCatsFromBudget = budgetRes.status === 'fulfilled' && Array.isArray(budgetRes.value.data)
+                    ? budgetRes.value.data.map((v: any) => v.category)
+                    : [];
+
+                setOfferingCategories(offerCats);
+                setExpenseCategories(Array.from(new Set([...expCatsFromMaster, ...expCatsFromBudget])));
+            });
         }
     }, [isOpen]);
 
@@ -53,8 +58,8 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
         e.preventDefault();
         if (parseFloat(amount) <= 0) return alert('Amount must be greater than 0');
 
-        const finalCategory = type === 'EXPENSE' ? category : (type === 'OFFERING' ? 'Offering' : 'Donation');
-        if (!finalCategory) return alert('Please select a category');
+        const finalCategory = category || (type === 'DONATION' ? 'Donation' : '');
+        if (!finalCategory) return alert('Silakan pilih kategori terlebih dahulu');
 
         setSubmitting(true);
         try {
@@ -99,7 +104,10 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
                         <label className="block text-sm font-medium text-gray-700 mb-1">Transaction Type</label>
                         <select
                             value={type}
-                            onChange={e => setType(e.target.value)}
+                            onChange={e => {
+                                setType(e.target.value);
+                                setCategory('');
+                            }}
                             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
                         >
                             <option value="OFFERING">Offering (Income)</option>
@@ -133,21 +141,47 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
                         />
                     </div>
 
-                    {type === 'EXPENSE' && (
+                    {(type === 'OFFERING' || type === 'DONATION') && (
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                                Kategori Persembahan <span className="text-red-500">*</span>
+                            </label>
                             <select
                                 required
                                 value={category}
                                 onChange={e => setCategory(e.target.value)}
                                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
                             >
-                                <option value="">-- Select Budget Category --</option>
-                                {existingCategories.map(cat => (
+                                <option value="">-- Pilih Kategori Persembahan --</option>
+                                {offeringCategories.map((cat: any) => (
+                                    <option key={cat.id} value={cat.name}>
+                                        {cat.code ? `[${cat.code}] ${cat.name}` : cat.name}
+                                    </option>
+                                ))}
+                                {offeringCategories.length === 0 && (
+                                    <option value="Persembahan Umum">Persembahan Umum</option>
+                                )}
+                            </select>
+                        </div>
+                    )}
+
+                    {type === 'EXPENSE' && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                                Kategori Pengeluaran <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                required
+                                value={category}
+                                onChange={e => setCategory(e.target.value)}
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                            >
+                                <option value="">-- Pilih Kategori Pengeluaran --</option>
+                                {expenseCategories.map(cat => (
                                     <option key={cat} value={cat}>{cat}</option>
                                 ))}
-                                {existingCategories.length === 0 && (
-                                    <option value="" disabled>No budget categories found. Add them in Budget tab.</option>
+                                {expenseCategories.length === 0 && (
+                                    <option value="" disabled>Belum ada kategori pengeluaran. Tambah di tab Categories.</option>
                                 )}
                             </select>
                         </div>
