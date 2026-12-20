@@ -31,7 +31,7 @@ export default function ServiceRoster() {
         try {
             const [rRes, mRes, wsRes, memRes] = await Promise.all([
                 api.get('/ministry/roster'),
-                api.get('/ministry'),
+                api.get('/ministry?rosterOnly=true'),
                 api.get('/attendance/services'), // Assuming worship services are here
                 api.get('/members')
             ]);
