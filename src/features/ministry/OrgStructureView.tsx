@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Network,
@@ -131,6 +131,37 @@ export default function OrgStructureView() {
   const [showSmallGroups, setShowSmallGroups] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1);
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+  const chartContentRef = useRef<HTMLDivElement>(null);
+
+  const handlePrintChart = () => {
+    if (viewMode !== 'chart') {
+      window.print();
+      return;
+    }
+
+    const prevZoom = zoom;
+    const el = chartContentRef.current;
+    if (el) {
+      // Measure unscaled dimensions
+      const naturalWidth = el.scrollWidth / (prevZoom || 1);
+      const naturalHeight = el.scrollHeight / (prevZoom || 1);
+      // A4 landscape printable area (~281mm x 194mm at 96dpi ≈ 1040px x 650px leaving room for title)
+      const scaleX = naturalWidth > 0 ? 1020 / naturalWidth : 1;
+      const scaleY = naturalHeight > 0 ? 630 / naturalHeight : 1;
+      const fitScale = Math.max(0.35, Math.min(1, scaleX, scaleY));
+      setZoom(Number(fitScale.toFixed(3)));
+    }
+
+    const restoreZoom = () => {
+      setZoom(prevZoom);
+      window.removeEventListener('afterprint', restoreZoom);
+    };
+    window.addEventListener('afterprint', restoreZoom);
+
+    setTimeout(() => {
+      window.print();
+    }, 120);
+  };
 
   // Unit Create/Edit Modal
   const [unitModalOpen, setUnitModalOpen] = useState(false);
@@ -710,7 +741,7 @@ export default function OrgStructureView() {
             Small Group: {showSmallGroups ? 'Tampil' : 'Sembunyi'}
           </button>
 
-          <Button variant="outline" size="sm" onClick={() => window.print()}>
+          <Button variant="outline" size="sm" onClick={handlePrintChart}>
             <Printer className="w-4 h-4 mr-1.5" /> Cetak Bagan
           </Button>
           <Button variant="outline" size="sm" onClick={fetchOrgData} disabled={loading}>
@@ -786,10 +817,26 @@ export default function OrgStructureView() {
             </div>
           </div>
 
+          {/* Print-only Header */}
+          <div className="hidden print:block text-center pb-3 mb-2 border-b border-gray-300">
+            <h2 className="text-lg font-extrabold text-gray-900 uppercase tracking-wide">
+              Bagan Struktur Organisasi Gereja
+            </h2>
+            <p className="text-[11px] text-gray-500">
+              Dicetak pada{' '}
+              {new Date().toLocaleDateString('id-ID', {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              })}
+            </p>
+          </div>
+
           {/* Scrollable Org Chart Canvas (w-fit mx-auto prevents left-side flex clipping!) */}
           <div className="overflow-x-auto overflow-y-auto p-6 bg-slate-50/40 print:bg-white print:p-0 print:overflow-visible">
             <div
-              className="w-fit mx-auto py-4 px-4"
+              ref={chartContentRef}
+              className="w-fit mx-auto py-4 px-4 print:py-1 print:px-0"
               style={{
                 zoom: zoom as any,
               }}
@@ -799,6 +846,20 @@ export default function OrgStructureView() {
               </div>
             </div>
           </div>
+
+          <style>{`
+            @media print {
+              @page {
+                size: A4 landscape;
+                margin: 8mm;
+              }
+              body {
+                background: white !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+            }
+          `}</style>
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
