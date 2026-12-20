@@ -63,7 +63,7 @@ export default function LocationPickerModal({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
 
-  // Sync state when modal opens or initialData changes
+  // Sync state when modal opens or selected target changes
   useEffect(() => {
     if (isOpen) {
       const initialLat = initialData?.latitude || defaultLat;
@@ -76,24 +76,53 @@ export default function LocationPickerModal({
       setCity(initialData?.city || '');
       setPostalCode(initialData?.postalCode || '');
     }
-  }, [isOpen, initialData]);
+  }, [
+    isOpen,
+    initialData?.latitude,
+    initialData?.longitude,
+    initialData?.address,
+    initialData?.rayon,
+    initialData?.district,
+    initialData?.city,
+    initialData?.postalCode,
+  ]);
 
-  // Initialize and update Leaflet map
+  // Initialize and clean up Leaflet map whenever modal opens/closes
   useEffect(() => {
-    if (!isOpen || !mapContainerRef.current) return;
+    if (!isOpen) {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        markerRef.current = null;
+      }
+      return;
+    }
 
-    // Small delay to ensure modal DOM is mounted and visible
+    const startLat = initialData?.latitude || defaultLat;
+    const startLng = initialData?.longitude || defaultLng;
+    let invalidateTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // Small delay to ensure modal DOM is mounted and sized
     const timer = setTimeout(() => {
       if (!mapContainerRef.current) return;
 
+      if (
+        mapInstanceRef.current &&
+        mapInstanceRef.current.getContainer() !== mapContainerRef.current
+      ) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        markerRef.current = null;
+      }
+
       if (!mapInstanceRef.current) {
-        const map = L.map(mapContainerRef.current).setView([lat, lng], 13);
+        const map = L.map(mapContainerRef.current).setView([startLat, startLng], 13);
 
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         }).addTo(map);
 
-        const customMarker = L.marker([lat, lng], { draggable: true }).addTo(map);
+        const customMarker = L.marker([startLat, startLng], { draggable: true }).addTo(map);
         markerRef.current = customMarker;
 
         // Map click handler to move pin
@@ -112,25 +141,30 @@ export default function LocationPickerModal({
         });
 
         mapInstanceRef.current = map;
+        map.invalidateSize();
+        invalidateTimer = setTimeout(() => {
+          mapInstanceRef.current?.invalidateSize();
+        }, 250);
       } else {
         const map = mapInstanceRef.current;
         map.invalidateSize();
-        map.setView([lat, lng], 13);
+        map.setView([startLat, startLng], 13);
         if (markerRef.current) {
-          markerRef.current.setLatLng([lat, lng]);
+          markerRef.current.setLatLng([startLat, startLng]);
         }
       }
-    }, 150);
+    }, 100);
 
     return () => {
       clearTimeout(timer);
-      if (mapInstanceRef.current && !isOpen) {
+      if (invalidateTimer) clearTimeout(invalidateTimer);
+      if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
         markerRef.current = null;
       }
     };
-  }, [isOpen]);
+  }, [isOpen, initialData?.latitude, initialData?.longitude, initialData?.name]);
 
   // Update map view when lat/lng change from inputs
   const updateMapPosition = (newLat: number, newLng: number) => {
