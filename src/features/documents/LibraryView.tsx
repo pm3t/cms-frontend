@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import api from '../../lib/axios';
 import { BookOpen, Plus, Trash2, Upload, History, Tag, Mic, Calendar, X, FileText, Music, Video, Image, Eye } from 'lucide-react';
 import { documentService } from './documentService';
 import type { Document, DocumentCategory } from './documentService';
@@ -34,9 +35,17 @@ export default function LibraryView({ documents, onRefresh }: Props) {
   const [showModal, setShowModal] = useState(false);
   const [showVersionModal, setShowVersionModal] = useState<Document | null>(null);
   const [catFilter, setCatFilter] = useState<DocumentCategory | ''>('');
+  const [ministryFilter, setMinistryFilter] = useState<string>('');
+  const [ministries, setMinistries] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', category: 'SERMON' as DocumentCategory, speaker: '', date: '', tags: '', isPublic: false });
+  const [form, setForm] = useState({ title: '', description: '', category: 'SERMON' as DocumentCategory, speaker: '', date: '', tags: '', isPublic: false, ministryId: '' });
+
+  useEffect(() => {
+    api.get('/ministry').then(res => {
+      if (Array.isArray(res.data)) setMinistries(res.data);
+    }).catch(() => {});
+  }, []);
   const fileRef = useRef<HTMLInputElement>(null);
   const versionFileRef = useRef<HTMLInputElement>(null);
   const [versionNotes, setVersionNotes] = useState('');
@@ -75,9 +84,10 @@ export default function LibraryView({ documents, onRefresh }: Props) {
 
   const filtered = documents.filter(d => {
     const matchCat = !catFilter || d.category === catFilter;
+    const matchMin = !ministryFilter || (d as any).ministryId === ministryFilter;
     const q = search.toLowerCase();
     const matchSearch = !q || d.title.toLowerCase().includes(q) || (d.speaker || '').toLowerCase().includes(q);
-    return matchCat && matchSearch;
+    return matchCat && matchMin && matchSearch;
   });
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -94,7 +104,7 @@ export default function LibraryView({ documents, onRefresh }: Props) {
       if (file) fd.append('file', file);
       await documentService.createDocument(fd);
       setShowModal(false);
-      setForm({ title: '', description: '', category: 'SERMON', speaker: '', date: '', tags: '', isPublic: false });
+      setForm({ title: '', description: '', category: 'SERMON', speaker: '', date: '', tags: '', isPublic: false, ministryId: '' });
       if (fileRef.current) fileRef.current.value = '';
       onRefresh();
     } catch (err: any) {
@@ -151,6 +161,12 @@ export default function LibraryView({ documents, onRefresh }: Props) {
           <option value="">Semua Kategori</option>
           {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.emoji} {c.label}</option>)}
         </select>
+        {ministries.length > 0 && (
+          <select value={ministryFilter} onChange={e => setMinistryFilter(e.target.value)} className="border border-gray-200 rounded-xl px-4 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Semua Bidang / Departemen</option>
+            {ministries.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        )}
       </div>
 
       {/* Content */}
@@ -172,7 +188,14 @@ export default function LibraryView({ documents, onRefresh }: Props) {
                 <div className="flex items-start gap-3 mb-3">
                   <div className="p-2 bg-blue-50 rounded-xl">{fileIcon(doc.fileType)}</div>
                   <div className="flex-1 min-w-0">
-                    <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">{cat?.emoji} {cat?.label}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">{cat?.emoji} {cat?.label}</span>
+                      {(doc as any).ministry && (
+                        <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">
+                          {(doc as any).ministry.name}
+                        </span>
+                      )}
+                    </div>
                     <h3 className="font-bold text-gray-900 mt-1 truncate group-hover:text-blue-600 transition-colors">{doc.title}</h3>
                   </div>
                 </div>
@@ -261,6 +284,15 @@ export default function LibraryView({ documents, onRefresh }: Props) {
                   <input value={form.tags} onChange={e => setForm(f => ({ ...f, tags: e.target.value }))} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="iman, doa, kasih" />
                 </div>
               </div>
+              {ministries.length > 0 && (
+                <div>
+                  <label className="text-sm font-bold text-gray-700 block mb-1">Arsip Bidang / Departemen (Opsional)</label>
+                  <select value={form.ministryId} onChange={e => setForm(f => ({ ...f, ministryId: e.target.value }))} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="">-- Arsip Umum Gereja --</option>
+                    {ministries.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="text-sm font-bold text-gray-700 block mb-1">Deskripsi</label>
                 <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={3} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none" placeholder="Ringkasan konten dokumen..." />

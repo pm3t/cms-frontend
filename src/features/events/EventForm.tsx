@@ -11,6 +11,7 @@ interface EventFormProps {
 }
 
 export default function EventForm({ isOpen, event, onClose, onSuccess }: EventFormProps) {
+    const [ministries, setMinistries] = useState<any[]>([]);
     const [formData, setFormData] = useState({
         title: '',
         description: '',
@@ -19,8 +20,17 @@ export default function EventForm({ isOpen, event, onClose, onSuccess }: EventFo
         endDate: '',
         location: '',
         capacity: '',
-        isRegistrationOpen: true
+        isRegistrationOpen: true,
+        ministryId: ''
     });
+
+    useEffect(() => {
+        if (isOpen) {
+            api.get('/ministry').then(res => {
+                if (Array.isArray(res.data)) setMinistries(res.data);
+            }).catch(() => {});
+        }
+    }, [isOpen]);
 
     useEffect(() => {
         if (event) {
@@ -32,7 +42,8 @@ export default function EventForm({ isOpen, event, onClose, onSuccess }: EventFo
                 endDate: new Date(event.endDate).toISOString().slice(0, 16),
                 location: event.location || '',
                 capacity: event.capacity ? String(event.capacity) : '',
-                isRegistrationOpen: event.isRegistrationOpen
+                isRegistrationOpen: event.isRegistrationOpen,
+                ministryId: event.ministryId || ''
             });
         } else {
             setFormData({
@@ -43,7 +54,8 @@ export default function EventForm({ isOpen, event, onClose, onSuccess }: EventFo
                 endDate: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
                 location: '',
                 capacity: '',
-                isRegistrationOpen: true
+                isRegistrationOpen: true,
+                ministryId: ''
             });
         }
     }, [event, isOpen]);
@@ -57,7 +69,8 @@ export default function EventForm({ isOpen, event, onClose, onSuccess }: EventFo
                 ...formData,
                 startDate: new Date(formData.startDate).toISOString(),
                 endDate: new Date(formData.endDate).toISOString(),
-                capacity: formData.capacity ? parseInt(formData.capacity) : null
+                capacity: formData.capacity ? parseInt(formData.capacity) : null,
+                ministryId: formData.ministryId || null
             };
 
             if (event) {
@@ -144,6 +157,22 @@ export default function EventForm({ isOpen, event, onClose, onSuccess }: EventFo
                             />
                         </div>
                     </div>
+
+                    {ministries.length > 0 && (
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Bidang / Penyelenggara (Opsional)</label>
+                            <select
+                                value={formData.ministryId}
+                                onChange={(e) => setFormData({ ...formData, ministryId: e.target.value })}
+                                className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-primary-500"
+                            >
+                                <option value="">-- Acara Umum Gereja --</option>
+                                {ministries.map(m => (
+                                    <option key={m.id} value={m.id}>{m.name}</option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>

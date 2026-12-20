@@ -10,7 +10,8 @@ import {
   KeyRound, 
   Edit2, 
   ShieldCheck,
-  Check
+  Check,
+  Network
 } from 'lucide-react';
 import api from '../../lib/axios';
 import { Button } from '../../components/ui/Button';
@@ -33,11 +34,14 @@ interface User {
   roleName?: string;
   permissions?: string[];
   isSuperAdmin?: boolean;
+  scopedMinistryId?: string | null;
+  scopedMinistry?: { id: string; name: string; unitType: string } | null;
 }
 
 export default function UserManagement() {
   const [users, setUsers] = useState<User[]>([]);
   const [availableModules, setAvailableModules] = useState<ModuleDefinition[]>([]);
+  const [ministries, setMinistries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [addingUser, setAddingUser] = useState(false);
   const [formData, setFormData] = useState({ 
@@ -45,6 +49,7 @@ export default function UserManagement() {
     email: '', 
     password: '',
     roleName: '',
+    scopedMinistryId: '',
     modules: [] as string[]
   });
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +62,7 @@ export default function UserManagement() {
     name: '',
     email: '',
     roleName: '',
+    scopedMinistryId: '',
     modules: [] as string[],
     password: ''
   });
@@ -99,6 +105,9 @@ export default function UserManagement() {
   useEffect(() => {
     fetchUsers();
     fetchModules();
+    api.get('/ministry').then(res => {
+      if (Array.isArray(res.data)) setMinistries(res.data);
+    }).catch(() => {});
   }, []);
 
   const handleAddUser = async (e: React.FormEvent) => {
@@ -106,12 +115,16 @@ export default function UserManagement() {
     setAddingUser(true);
     setError(null);
     try {
-      await api.post('/users', formData);
+      await api.post('/users', {
+        ...formData,
+        scopedMinistryId: formData.scopedMinistryId || null
+      });
       setFormData({ 
         name: '', 
         email: '', 
         password: '',
         roleName: '',
+        scopedMinistryId: '',
         modules: availableModules.map(m => m.key)
       });
       fetchUsers();
@@ -130,6 +143,7 @@ export default function UserManagement() {
       name: user.name,
       email: user.email,
       roleName: user.roleName || '',
+      scopedMinistryId: user.scopedMinistryId || '',
       modules: user.permissions || availableModules.map(m => m.key),
       password: ''
     });
@@ -146,6 +160,7 @@ export default function UserManagement() {
         name: editFormData.name,
         email: editFormData.email,
         roleName: editFormData.roleName,
+        scopedMinistryId: editFormData.scopedMinistryId || null,
         modules: editFormData.modules,
         ...(editFormData.password ? { password: editFormData.password } : {})
       });
@@ -328,6 +343,11 @@ export default function UserManagement() {
                         {user.roleName || 'Administrator'}
                       </span>
                     )}
+                    {user.scopedMinistry && (
+                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1">
+                        <Network className="w-3 h-3" /> Bidang: {user.scopedMinistry.name}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-3 text-xs text-gray-500">
                     <span className="flex items-center gap-1 truncate"><Mail className="h-3 w-3" /> {user.email}</span>
@@ -462,6 +482,26 @@ export default function UserManagement() {
                 value={formData.roleName}
                 onChange={(e) => setFormData({ ...formData, roleName: e.target.value })}
               />
+              {ministries.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Batasi Akses ke Bidang / Unit (Opsional)
+                  </label>
+                  <select
+                    value={formData.scopedMinistryId}
+                    onChange={(e) => setFormData({ ...formData, scopedMinistryId: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="">-- Akses Semua Bidang (Gereja Pusat) --</option>
+                    {ministries.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-gray-500 mt-1">
+                    Jika dipilih, user ini hanya melihat & mengelola cabang bidang tersebut beserta sub-unitnya.
+                  </p>
+                </div>
+              )}
 
               {/* Module Checklist */}
               {renderModuleChecklist(formData.modules, (newMods) => setFormData({ ...formData, modules: newMods }))}
@@ -511,6 +551,23 @@ export default function UserManagement() {
                 value={editFormData.roleName}
                 onChange={(e) => setEditFormData({ ...editFormData, roleName: e.target.value })}
               />
+              {ministries.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Batasi Akses ke Bidang / Unit (Opsional)
+                  </label>
+                  <select
+                    value={editFormData.scopedMinistryId}
+                    onChange={(e) => setEditFormData({ ...editFormData, scopedMinistryId: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="">-- Akses Semua Bidang (Gereja Pusat) --</option>
+                    {ministries.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <Input
                 label="Ganti Password (Kosongkan jika tidak ingin diubah)"
                 type="password"

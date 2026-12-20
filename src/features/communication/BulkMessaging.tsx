@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/axios';
-import { Send, Users, MessageSquare, Mail, Smartphone, Loader2, CheckCircle2, AlertCircle, UserX } from 'lucide-react';
+import { Send, Users, MessageSquare, Mail, Smartphone, Loader2, CheckCircle2, AlertCircle, UserX, Network } from 'lucide-react';
 
 interface Template {
   id: string;
@@ -16,8 +16,23 @@ export default function BulkMessaging() {
   const queryClient = useQueryClient();
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [category, setCategory] = useState('ALL');
+  const [ministryId, setMinistryId] = useState('');
+  const [includeSubUnits, setIncludeSubUnits] = useState(true);
+  const [leadersOnly, setLeadersOnly] = useState(false);
   const [success, setSuccess] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const { data: ministries } = useQuery({
+    queryKey: ['ministry', 'list'],
+    queryFn: async () => {
+      try {
+        const res = await api.get<any[]>('/ministry');
+        return Array.isArray(res.data) ? res.data : [];
+      } catch {
+        return [];
+      }
+    }
+  });
 
   const { data: templates, isLoading: loadingTemplates } = useQuery({
     queryKey: ['communication', 'templates'],
@@ -46,12 +61,17 @@ export default function BulkMessaging() {
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTemplateId) return;
+    if (category === 'MINISTRY' && !ministryId) {
+      setError('Silakan pilih Unit / Bidang tujuan terlebih dahulu.');
+      return;
+    }
     
     if (!confirm('Apakah Anda yakin ingin mengirim pesan massal ini?')) return;
 
     sendMutation.mutate({
       templateId: selectedTemplateId,
-      recipientCategory: category
+      recipientCategory: category,
+      ...(category === 'MINISTRY' ? { ministryId, includeSubUnits, leadersOnly } : {})
     });
   };
 
@@ -96,6 +116,7 @@ export default function BulkMessaging() {
                 { id: 'ADULT', label: 'Jemaat Dewasa', icon: Users },
                 { id: 'YOUTH', label: 'Pemuda/Remaja', icon: Users },
                 { id: 'LEADERS', label: 'Pengurus/Pelayan', icon: Users },
+                { id: 'MINISTRY', label: 'Unit / Bidang Tertentu', icon: Network },
               ].map((cat) => (
                 <button
                   key={cat.id}
@@ -108,10 +129,49 @@ export default function BulkMessaging() {
                   }`}
                 >
                   <cat.icon className="w-6 h-6 mb-2" />
-                  <span className="text-xs font-bold uppercase tracking-wider">{cat.label}</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-center">{cat.label}</span>
                 </button>
               ))}
             </div>
+
+            {category === 'MINISTRY' && (
+              <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-indigo-900 mb-1">Pilih Unit / Bidang Tujuan</label>
+                  <select
+                    value={ministryId}
+                    onChange={(e) => setMinistryId(e.target.value)}
+                    className="w-full p-2.5 border border-indigo-200 rounded-lg text-sm bg-white"
+                    required
+                  >
+                    <option value="">-- Pilih Unit / Bidang --</option>
+                    {(ministries || []).map((m: any) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap gap-4 text-xs font-semibold text-indigo-900">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeSubUnits}
+                      onChange={(e) => setIncludeSubUnits(e.target.checked)}
+                      className="rounded border-indigo-300 text-indigo-600"
+                    />
+                    Sertakan Sub-Unit di Bawahnya
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={leadersOnly}
+                      onChange={(e) => setLeadersOnly(e.target.checked)}
+                      className="rounded border-indigo-300 text-indigo-600"
+                    />
+                    Khusus Ketua / Wakil Saja
+                  </label>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-4">

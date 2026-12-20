@@ -20,11 +20,13 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
     const [memberId, setMemberId] = useState('');
     const [projectId, setProjectId] = useState('');
     const [pledgeId, setPledgeId] = useState('');
+    const [ministryId, setMinistryId] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
     const [members, setMembers] = useState<any[]>([]);
     const [projects, setProjects] = useState<any[]>([]);
     const [pledges, setPledges] = useState<any[]>([]);
+    const [ministries, setMinistries] = useState<any[]>([]);
     const [offeringCategories, setOfferingCategories] = useState<any[]>([]);
     const [expenseCategories, setExpenseCategories] = useState<string[]>([]);
 
@@ -33,6 +35,9 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
             api.get('/members').then(res => setMembers(res.data)).catch(() => {});
             api.get('/finance/advanced/projects').then(res => setProjects(res.data)).catch(() => {});
             api.get('/finance/advanced/pledges').then(res => setPledges(res.data)).catch(() => {});
+            api.get('/ministry').then(res => {
+                if (Array.isArray(res.data)) setMinistries(res.data);
+            }).catch(() => {});
 
             const currentYear = new Date().getFullYear();
             Promise.allSettled([
@@ -71,7 +76,8 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
                 date: new Date(date).toISOString(),
                 memberId: memberId || undefined,
                 projectId: projectId || undefined,
-                pledgeId: pledgeId || undefined
+                pledgeId: pledgeId || undefined,
+                ministryId: ministryId || undefined
             });
 
             await onSuccess();
@@ -81,6 +87,7 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
             setMemberId('');
             setProjectId('');
             setPledgeId('');
+            setMinistryId('');
             setCategory('');
         } catch (error: any) {
             alert('Failed to save transaction: ' + (error.message || 'Unknown error'));
@@ -200,6 +207,15 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 pt-2">
+                        {ministries.length > 0 && (
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Bidang / Departemen Terkait (Opsional)</label>
+                                <select value={ministryId} onChange={e => setMinistryId(e.target.value)} className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white">
+                                    <option value="">-- Umum / Tidak Terikat Bidang --</option>
+                                    {ministries.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                                </select>
+                            </div>
+                        )}
                         <div>
                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Link to Member (Optional)</label>
                             <Select 

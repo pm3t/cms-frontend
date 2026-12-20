@@ -15,6 +15,8 @@ import {
   MapPin,
   Layers,
   RefreshCw,
+  HeartHandshake,
+  Building2,
 } from 'lucide-react';
 import api from '../../lib/axios';
 import { Button } from '../../components/ui/Button';
@@ -41,6 +43,8 @@ const ATTENDANCE_STATUSES = [
 export default function MinistryMeetingsView() {
   const [subTab, setSubTab] = useState<'meetings' | 'monitoring'>('meetings');
   const [ministries, setMinistries] = useState<any[]>([]);
+  const [facilities, setFacilities] = useState<any[]>([]);
+  const [creatingVisitFor, setCreatingVisitFor] = useState<string | null>(null);
   const [selectedMinistryId, setSelectedMinistryId] = useState<string>('');
   const [includeSubUnitsFilter, setIncludeSubUnitsFilter] = useState<boolean>(true);
   const [daysRange, setDaysRange] = useState<number>(90);
@@ -66,6 +70,7 @@ export default function MinistryMeetingsView() {
     location: '',
     agenda: '',
     includeSubUnits: false,
+    facilityId: '',
   });
 
   // Attendance & Minutes Drawer/Modal
@@ -77,14 +82,42 @@ export default function MinistryMeetingsView() {
 
   const fetchMinistries = useCallback(async () => {
     try {
-      const res = await api.get('/ministry');
-      if (Array.isArray(res.data)) {
-        setMinistries(res.data);
+      const [minRes, facRes] = await Promise.allSettled([
+        api.get('/ministry'),
+        api.get('/facility/rooms'),
+      ]);
+      if (minRes.status === 'fulfilled' && Array.isArray(minRes.value.data)) {
+        setMinistries(minRes.value.data);
+      }
+      if (facRes.status === 'fulfilled' && Array.isArray(facRes.value.data)) {
+        setFacilities(facRes.value.data.filter((f: any) => f.isActive !== false));
       }
     } catch {
       // handled silently
     }
   }, []);
+
+  const handleSchedulePastoralVisit = async (worker: any) => {
+    setCreatingVisitFor(worker.memberId);
+    try {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      await api.post('/pastoral/visitations', {
+        memberId: worker.memberId,
+        visitorName: 'Tim Pastoral / Ketua Bidang',
+        visitDate: tomorrow.toISOString(),
+        type: 'HOME',
+        status: 'PLANNED',
+        purpose: `Tindak lanjut penggembalaan pengerja (${worker.consecutiveAbsences}× tidak hadir pertemuan berturut-turut)`,
+        notes: `Dibuat otomatis dari Monitoring Kehadiran Pengerja (kehadiran ${worker.attendanceRate}% dalam ${daysRange} hari terakhir).`,
+      });
+      toast.success(`Tugas kunjungan pastoral untuk ${worker.name} berhasil dijadwalkan di modul Pastoral Care!`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'Gagal membuat jadwal kunjungan pastoral.');
+    } finally {
+      setCreatingVisitFor(null);
+    }
+  };
 
   const fetchMeetings = useCallback(async () => {
     setLoadingMeetings(true);
@@ -137,6 +170,7 @@ export default function MinistryMeetingsView() {
       location: '',
       agenda: '',
       includeSubUnits: false,
+      facilityId: '',
     });
     setCreateOpen(true);
   };
@@ -603,10 +637,21 @@ export default function MinistryMeetingsView() {
                           <td className="px-4 py-3 font-bold text-gray-900">{w.attendanceRate}%</td>
                           <td className="px-4 py-3">
                             {w.needsPastoralCare ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700">
-                                <AlertTriangle className="w-3.5 h-3.5" />
-                                Perlu Disapa ({w.consecutiveAbsences}× Alpha)
-                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700">
+                                  <AlertTriangle className="w-3.5 h-3.5" />
+                                  Perlu Disapa ({w.consecutiveAbsences}× Alpha)
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={creatingVisitFor === w.memberId}
+                                  onClick={() => handleSchedulePastoralVisit(w)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition-colors disabled:opacity-50"
+                                >
+                                  <HeartHandshake className="w-3.5 h-3.5" />
+                                  {creatingVisitFor === w.memberId ? 'Menjadwalkan...' : 'Jadwalkan Kunjungan'}
+                                </button>
+                              </div>
                             ) : w.attendanceRate >= 80 ? (
                               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
                                 Aktif
@@ -715,6 +760,35 @@ export default function MinistryMeetingsView() {
                   />
                 </div>
               </div>
+
+              {facilities.length > 0 && (
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center gap-1">
+                    <Building2 className="w-3.5 h-3.5 text-blue-600" />
+                    Booking Ruangan Fasilitas (Opsional — Otomatis Cek Bentrok)
+                  </label>
+                  <select
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                    value={form.facilityId}
+                    onChange={(e) => {
+                      const facId = e.target.value;
+                      const fac = facilities.find((f) => f.id === facId);
+                      setForm({
+                        ...form,
+                        facilityId: facId,
+                        location: fac ? fac.name : form.location,
+                      });
+                    }}
+                  >
+                    <option value="">-- Tidak Booking Ruangan --</option>
+                    {facilities.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name} {f.capacity ? `(Kapasitas ${f.capacity})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">Lokasi / Ruang</label>

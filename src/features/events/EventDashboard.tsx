@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../lib/axios';
-import { Calendar, MapPin, Users, Plus, Pencil, Trash2, ChevronRight, X, Clock, ExternalLink } from 'lucide-react';
+import { Calendar, MapPin, Users, Plus, Pencil, Trash2, ChevronRight, X, Clock, ExternalLink, Network } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import EventForm from './EventForm';
 import { Link } from 'react-router-dom';
 
 export default function EventDashboard() {
     const [events, setEvents] = useState<any[]>([]);
+    const [ministries, setMinistries] = useState<any[]>([]);
+    const [ministryFilter, setMinistryFilter] = useState<string>('');
     const [loading, setLoading] = useState(true);
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingEvent, setEditingEvent] = useState<any>(null);
@@ -26,7 +28,9 @@ export default function EventDashboard() {
     const fetchEvents = async () => {
         setLoading(true);
         try {
-            const res = await api.get('/events?includeClosed=true');
+            const params: any = { includeClosed: 'true' };
+            if (ministryFilter) params.ministryId = ministryFilter;
+            const res = await api.get('/events', { params });
             setEvents(res.data);
         } catch (error) {
             console.error(error);
@@ -36,8 +40,14 @@ export default function EventDashboard() {
     };
 
     useEffect(() => {
-        fetchEvents();
+        api.get('/ministry').then(res => {
+            if (Array.isArray(res.data)) setMinistries(res.data);
+        }).catch(() => {});
     }, []);
+
+    useEffect(() => {
+        fetchEvents();
+    }, [ministryFilter]);
 
     const handleDelete = async (id: string) => {
         if (!confirm('Are you sure you want to delete this event? All registrations will be lost.')) return;
@@ -83,8 +93,20 @@ export default function EventDashboard() {
             </div>
 
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="p-5 border-b border-gray-100 bg-gray-50/50">
-                    <h3 className="font-semibold text-gray-800">Upcoming Events</h3>
+                <div className="p-5 border-b border-gray-100 bg-gray-50/50 flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="font-semibold text-gray-800">Daftar Acara & Program</h3>
+                    {ministries.length > 0 && (
+                        <select
+                            value={ministryFilter}
+                            onChange={e => setMinistryFilter(e.target.value)}
+                            className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white"
+                        >
+                            <option value="">Semua Bidang Penyelenggara</option>
+                            {ministries.map(m => (
+                                <option key={m.id} value={m.id}>{m.name}</option>
+                            ))}
+                        </select>
+                    )}
                 </div>
 
                 <div className="divide-y divide-gray-100">
@@ -115,8 +137,13 @@ export default function EventDashboard() {
 
                                     {/* Event Details */}
                                     <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 mb-1">
+                                        <div className="flex flex-wrap items-center gap-2 mb-1">
                                             <h4 className="font-bold text-gray-900 truncate text-lg">{event.title}</h4>
+                                            {event.ministry && (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-bold rounded-full">
+                                                    <Network className="w-3 h-3" /> {event.ministry.name}
+                                                </span>
+                                            )}
                                             {!event.isRegistrationOpen && (
                                                 <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-bold uppercase rounded">Closed</span>
                                             )}
