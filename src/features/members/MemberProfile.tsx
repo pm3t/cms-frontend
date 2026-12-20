@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
-import { ArrowLeft, Camera, Users, BookOpen, Save, Trash2, Plus, ShieldCheck, MapPin, UserCheck } from 'lucide-react';
+import { ArrowLeft, Camera, Users, BookOpen, Save, Trash2, Plus, ShieldCheck, MapPin, UserCheck, Home, Printer } from 'lucide-react';
 import api from '../../lib/axios';
 import { resolveFileUrl } from '../../lib/config';
 import LocationPickerModal from './LocationPickerModal';
@@ -131,7 +131,9 @@ export default function MemberProfile() {
             });
 
             // Families — non-critical, default to empty list
-            if (famRes.status === 'fulfilled') setFamilies(famRes.value.data);
+            if (famRes.status === 'fulfilled' && Array.isArray(famRes.value.data)) {
+                setFamilies(famRes.value.data);
+            }
 
             setLoading(false);
         } catch (err) {
