@@ -74,7 +74,7 @@ export default function FamilyPrintKKJ() {
   const tenant = family.tenant || {};
 
   return (
-    <div className="min-h-screen bg-neutral-200 print:bg-white text-gray-900 py-6 print:py-0 px-2 print:px-0">
+    <div className="min-h-screen print:min-h-0 bg-neutral-200 print:bg-white text-gray-900 py-6 print:py-0 px-2 print:px-0">
       {/* Action Bar (Hidden on print) */}
       <div className="max-w-[297mm] mx-auto mb-4 print:hidden flex items-center justify-between bg-white px-5 py-3 rounded-xl shadow-md border border-gray-200">
         <div className="flex items-center gap-2">
@@ -99,7 +99,7 @@ export default function FamilyPrintKKJ() {
       {/* Printable Sheet (Standard A4 Landscape) */}
       <div
         id="kkj-sheet"
-        className="max-w-[297mm] mx-auto bg-white p-8 print:p-0 print:shadow-none shadow-xl border border-gray-300 print:border-none rounded-sm min-h-[200mm] text-[11px] leading-tight font-sans"
+        className="max-w-[297mm] mx-auto bg-white p-8 print:p-0 print:shadow-none shadow-xl border border-gray-300 print:border-none rounded-sm min-h-[200mm] print:min-h-0 text-[11px] leading-tight font-sans"
         style={{ boxSizing: 'border-box' }}
       >
         {/* TOP HEADER */}

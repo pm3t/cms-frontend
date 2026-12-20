@@ -92,22 +92,26 @@ const DashboardLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="min-h-screen bg-gray-50 flex flex-col print:min-h-0 print:bg-white print:block">
       {/* Global Status Banner */}
-      {subStatus && <SubscriptionStatusBanner status={subStatus} />}
+      {subStatus && (
+        <div className="print:hidden">
+          <SubscriptionStatusBanner status={subStatus} />
+        </div>
+      )}
 
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 overflow-hidden print:block print:overflow-visible">
         {/* Mobile Sidebar Overlay */}
         {isSidebarOpen && (
           <div 
-            className="fixed inset-0 z-40 bg-gray-600 bg-opacity-75 md:hidden"
+            className="fixed inset-0 z-40 bg-gray-600 bg-opacity-75 md:hidden print:hidden"
             onClick={() => setIsSidebarOpen(false)}
           />
         )}
 
         {/* Sidebar */}
         <div className={`
-          fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0
+          fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 print:hidden
           ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
         `}>
           <div className="h-full flex flex-col">
@@ -187,9 +191,9 @@ const DashboardLayout: React.FC = () => {
         </div>
 
         {/* Main Content Area */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden print:block print:overflow-visible">
           {/* Topbar */}
-          <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 md:px-8">
+          <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 md:px-8 print:hidden">
             <button
               onClick={() => setIsSidebarOpen(true)}
               className="p-2 rounded-md text-gray-500 hover:bg-gray-100 md:hidden"
@@ -209,8 +213,8 @@ const DashboardLayout: React.FC = () => {
           </header>
 
           {/* Content Wrapper */}
-          <main className="flex-1 overflow-y-auto p-4 md:p-8">
-            <div className="max-w-7xl mx-auto">
+          <main className="flex-1 overflow-y-auto p-4 md:p-8 print:p-0 print:overflow-visible">
+            <div className="max-w-7xl mx-auto print:max-w-none">
               <Outlet />
             </div>
           </main>
