@@ -86,6 +86,25 @@ export default function CongregationMap() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  // Destroy Leaflet map instance when leaving map tab or unmounting
+  useEffect(() => {
+    if (activeTab !== 'map' && mapInstanceRef.current) {
+      mapInstanceRef.current.remove();
+      mapInstanceRef.current = null;
+      markersGroupRef.current = null;
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    return () => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        markersGroupRef.current = null;
+      }
+    };
+  }, []);
+
   // Leaflet Map Initialization & Markers Update
   useEffect(() => {
     if (activeTab !== 'map' || !mapContainerRef.current || !mapData) return;
@@ -103,6 +122,15 @@ export default function CongregationMap() {
       if (mappedMembers.length > 0) {
         centerLat = mappedMembers[0].latitude;
         centerLng = mappedMembers[0].longitude;
+      }
+
+      if (
+        mapInstanceRef.current &&
+        mapInstanceRef.current.getContainer() !== mapContainerRef.current
+      ) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        markersGroupRef.current = null;
       }
 
       if (!mapInstanceRef.current) {
