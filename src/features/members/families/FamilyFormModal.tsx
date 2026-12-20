@@ -3,6 +3,7 @@ import { X, Wand2, Building2, MapPin, Phone, Calendar, UserCheck } from 'lucide-
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import RayonSelect from '../../../components/ui/RayonSelect';
+import SearchableMemberSelect from '../../../components/ui/SearchableMemberSelect';
 import api from '../../../lib/axios';
 
 interface FamilyFormModalProps {
@@ -198,11 +199,10 @@ export default function FamilyFormModal({
               <label className="block text-sm font-semibold text-gray-700 mb-1">
                 Kepala Rohani / Keluarga
               </label>
-              <select
-                className="w-full h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              <SearchableMemberSelect
+                members={members}
                 value={formData.headOfFamilyId}
-                onChange={(e) => {
-                  const selectedId = e.target.value;
+                onChange={(selectedId) => {
                   const selectedMem = members.find((m) => m.id === selectedId);
                   setFormData((prev) => ({
                     ...prev,
@@ -216,14 +216,8 @@ export default function FamilyFormModal({
                     phone: prev.phone || selectedMem?.phone || '',
                   }));
                 }}
-              >
-                <option value="">-- Pilih dari Jemaat Terdaftar --</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.firstName} {m.lastName || ''} ({m.category || 'Jemaat'})
-                  </option>
-                ))}
-              </select>
+                placeholder="-- Cari & Pilih dari Jemaat Terdaftar --"
+              />
             </div>
 
             <div>

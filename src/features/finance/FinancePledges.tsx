@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../lib/axios';
 import { Bookmark, User, Plus, Search } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import SearchableMemberSelect from '../../components/ui/SearchableMemberSelect';
 import { Pagination } from '../../components/ui/Pagination';
 
 export default function FinancePledges() {
@@ -118,10 +119,13 @@ export default function FinancePledges() {
                         <form onSubmit={handleSave} className="space-y-4">
                             <div>
                                 <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Donor (Member)</label>
-                                <select required value={memberId} onChange={e => setMemberId(e.target.value)} className="w-full px-4 py-2 border border-gray-200 rounded-lg">
-                                    <option value="">Select Member</option>
-                                    {members.map(m => <option key={m.id} value={m.id}>{m.firstName} {m.lastName}</option>)}
-                                </select>
+                                <SearchableMemberSelect
+                                    members={members}
+                                    value={memberId}
+                                    onChange={setMemberId}
+                                    placeholder="-- Cari & Pilih Jemaat --"
+                                    required
+                                />
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Target Project (Optional)</label>

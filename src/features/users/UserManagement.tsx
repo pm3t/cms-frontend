@@ -20,6 +20,7 @@ import { Pagination } from '../../components/ui/Pagination';
 import { useSubscription } from '../../hooks/useBilling';
 import { flattenMinistryTree } from '../../lib/ministryTree';
 import { resolveFileUrl } from '../../lib/config';
+import SearchableMemberSelect from '../../components/ui/SearchableMemberSelect';
 
 interface ModuleDefinition {
   key: string;
@@ -511,20 +512,12 @@ export default function UserManagement() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Pilih dari Data Jemaat (Opsional — 1 Password Web & Mobile)
                   </label>
-                  <select
+                  <SearchableMemberSelect
+                    members={members.filter((m) => m.status === 'ACTIVE' && !users.some((u) => u.memberId === m.id))}
                     value={formData.memberId}
-                    onChange={(e) => handleSelectMemberForNewUser(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
-                  >
-                    <option value="">-- Buat User Non-Jemaat / Manual --</option>
-                    {members
-                      .filter((m) => m.status === 'ACTIVE' && !users.some((u) => u.memberId === m.id))
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.firstName} {m.lastName || ''} {m.email ? `(${m.email})` : ''}
-                        </option>
-                      ))}
-                  </select>
+                    onChange={handleSelectMemberForNewUser}
+                    placeholder="-- Buat User Non-Jemaat / Manual --"
+                  />
                 </div>
               )}
               <Input 
@@ -611,20 +604,12 @@ export default function UserManagement() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Tautkan ke Data Jemaat (Opsional — 1 Password Web & Mobile)
                   </label>
-                  <select
+                  <SearchableMemberSelect
+                    members={members.filter((m) => m.id === editFormData.memberId || !users.some((u) => u.memberId === m.id))}
                     value={editFormData.memberId}
-                    onChange={(e) => setEditFormData({ ...editFormData, memberId: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
-                  >
-                    <option value="">-- Tidak Tertaut Jemaat --</option>
-                    {members
-                      .filter((m) => m.id === editFormData.memberId || !users.some((u) => u.memberId === m.id))
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.firstName} {m.lastName || ''} {m.email ? `(${m.email})` : ''}
-                        </option>
-                      ))}
-                  </select>
+                    onChange={(val) => setEditFormData({ ...editFormData, memberId: val })}
+                    placeholder="-- Tidak Tertaut Jemaat --"
+                  />
                 </div>
               )}
               <Input

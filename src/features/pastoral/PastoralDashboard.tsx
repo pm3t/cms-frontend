@@ -1054,22 +1054,13 @@ function CareGroupsView({ careGroups, members, onRefresh, onOpenModal }: CareGro
               <form onSubmit={handleAddMember} className="bg-gray-50 p-4 rounded-xl flex gap-3 items-end">
                 <div className="flex-1">
                   <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Tambahkan Jemaat Pendampingan</label>
-                  <select 
+                  <SearchableMemberSelect
+                    members={members.filter(m => !selectedGroup.members?.some(sgm => sgm.member?.id === m.id))}
                     value={memberToAddId}
-                    onChange={(e) => setMemberToAddId(e.target.value)}
+                    onChange={setMemberToAddId}
+                    placeholder="-- Cari & Pilih Jemaat --"
                     required
-                    className="w-full bg-white border border-gray-250 hover:border-gray-400 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">-- Pilih Jemaat --</option>
-                    {members
-                      .filter(m => !selectedGroup.members?.some(sgm => sgm.member?.id === m.id))
-                      .map(m => (
-                        <option key={m.id} value={m.id}>
-                          {m.firstName} {m.lastName || ''} ({m.category})
-                        </option>
-                      ))
-                    }
-                  </select>
+                  />
                 </div>
                 <button
                   type="submit"
@@ -1890,24 +1881,20 @@ function PrayerForm({ members, onClose, onRefresh }: PastoralFormProps) {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Hubungkan Jemaat (Opsional)</label>
-            <select 
-              value={mId} 
-              onChange={(e) => {
-                setMId(e.target.value);
-                const mem = members.find(m => m.id === e.target.value);
+            <SearchableMemberSelect
+              members={members}
+              value={mId}
+              onChange={(selectedId) => {
+                setMId(selectedId);
+                const mem = members.find(m => m.id === selectedId);
                 if (mem) {
                   setName(`${mem.firstName} ${mem.lastName || ''}`.trim());
                   setEmail(mem.email || '');
                   setPhone(mem.phone || '');
                 }
               }}
-              className="w-full bg-white border border-gray-250 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-            >
-              <option value="">-- Pilih Profil (Jika ada) --</option>
-              {members.map(m => (
-                <option key={m.id} value={m.id}>{m.firstName} {m.lastName || ''}</option>
-              ))}
-            </select>
+              placeholder="-- Cari & Pilih Profil Jemaat (Opsional) --"
+            />
           </div>
           <div>
             <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Nama Pemohon</label>

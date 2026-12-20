@@ -27,6 +27,7 @@ import { Input } from '../../components/ui/Input';
 import { toast } from '../../components/ui/Toast';
 import { resolveFileUrl } from '../../lib/config';
 import { flattenMinistryTree } from '../../lib/ministryTree';
+import SearchableMemberSelect from '../../components/ui/SearchableMemberSelect';
 
 export const UNIT_TYPE_META: Record<
   string,
@@ -930,18 +931,12 @@ export default function OrgStructureView() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-gray-700 mb-1">Penanggung Jawab Utama</label>
-                  <select
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  <SearchableMemberSelect
+                    members={allMembers}
                     value={unitForm.leaderId}
-                    onChange={(e) => setUnitForm({ ...unitForm, leaderId: e.target.value })}
-                  >
-                    <option value="">-- Pilih Jemaat / Pengerja --</option>
-                    {allMembers.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.firstName} {m.lastName || ''}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setUnitForm({ ...unitForm, leaderId: val })}
+                    placeholder="-- Pilih Jemaat / Pengerja --"
+                  />
                 </div>
 
                 <div>
@@ -1019,27 +1014,16 @@ export default function OrgStructureView() {
               {/* Add Member Bar */}
               <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-100 space-y-2.5">
                 <p className="text-xs font-bold text-blue-900">Tambah Pengurus / Pengerja</p>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <div className="sm:col-span-5">
-                    <Input
-                      placeholder="Filter nama jemaat..."
-                      value={memberSearch}
-                      onChange={(e) => setMemberSearch(e.target.value)}
-                    />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <select
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                  <div className="sm:col-span-7">
+                    <SearchableMemberSelect
+                      members={allMembers.filter(
+                        (m) => !selectedUnitForMembers.members.some((mm) => mm.memberId === m.id)
+                      )}
                       value={newMemberId}
-                      onChange={(e) => setNewMemberId(e.target.value)}
-                    >
-                      <option value="">-- Pilih Jemaat --</option>
-                      {filteredAddableMembers.slice(0, 100).map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.firstName} {m.lastName || ''}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setNewMemberId}
+                      placeholder="-- Cari & Pilih Jemaat --"
+                    />
                   </div>
                   <div className="sm:col-span-3">
                     <select
@@ -1054,11 +1038,11 @@ export default function OrgStructureView() {
                       ))}
                     </select>
                   </div>
-                </div>
-                <div className="flex justify-end">
-                  <Button size="sm" onClick={handleAddMemberToUnit} disabled={!newMemberId}>
-                    <Plus className="w-4 h-4 mr-1" /> Tambahkan
-                  </Button>
+                  <div className="sm:col-span-2">
+                    <Button size="sm" className="w-full" onClick={handleAddMemberToUnit} disabled={!newMemberId}>
+                      <Plus className="w-4 h-4 mr-1" /> Tambah
+                    </Button>
+                  </div>
                 </div>
               </div>
 
