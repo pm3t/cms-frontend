@@ -33,6 +33,7 @@ import { useSubscription } from '../hooks/useBilling';
 import SubscriptionStatusBanner from '../components/billing/SubscriptionStatusBanner';
 import PlanBadge from '../components/billing/PlanBadge';
 import eklesiaIcon from '../assets/eklesia_icon.png';
+import { resolveFileUrl } from '../lib/config';
 
 const DashboardLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -206,8 +207,16 @@ const DashboardLayout: React.FC = () => {
                 <p className="text-sm font-bold text-gray-900">{user?.name}</p>
                 <p className="text-xs text-gray-500">{user?.role}</p>
               </div>
-              <div className="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold">
-                {user?.name?.[0]}
+              <div className="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold overflow-hidden">
+                {(user as any)?.photoUrl ? (
+                  <img
+                    src={resolveFileUrl((user as any).photoUrl)}
+                    alt={user?.name || 'User'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  user?.name?.[0]
+                )}
               </div>
             </div>
           </header>

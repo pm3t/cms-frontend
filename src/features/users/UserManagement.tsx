@@ -19,6 +19,7 @@ import { Input } from '../../components/ui/Input';
 import { Pagination } from '../../components/ui/Pagination';
 import { useSubscription } from '../../hooks/useBilling';
 import { flattenMinistryTree } from '../../lib/ministryTree';
+import { resolveFileUrl } from '../../lib/config';
 
 interface ModuleDefinition {
   key: string;
@@ -37,12 +38,23 @@ interface User {
   isSuperAdmin?: boolean;
   scopedMinistryId?: string | null;
   scopedMinistry?: { id: string; name: string; unitType: string } | null;
+  memberId?: string | null;
+  member?: {
+    id: string;
+    firstName: string;
+    lastName?: string | null;
+    photoUrl?: string | null;
+    status: string;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
 }
 
 export default function UserManagement() {
   const [users, setUsers] = useState<User[]>([]);
   const [availableModules, setAvailableModules] = useState<ModuleDefinition[]>([]);
   const [ministries, setMinistries] = useState<any[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [addingUser, setAddingUser] = useState(false);
   const [formData, setFormData] = useState({ 
@@ -51,6 +63,7 @@ export default function UserManagement() {
     password: '',
     roleName: '',
     scopedMinistryId: '',
+    memberId: '',
     modules: [] as string[]
   });
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +77,7 @@ export default function UserManagement() {
     email: '',
     roleName: '',
     scopedMinistryId: '',
+    memberId: '',
     modules: [] as string[],
     password: ''
   });
@@ -109,7 +123,26 @@ export default function UserManagement() {
     api.get('/ministry').then(res => {
       if (Array.isArray(res.data)) setMinistries(res.data);
     }).catch(() => {});
+    api.get('/members', { params: { limit: 1000 } }).then(res => {
+      const list = Array.isArray(res.data) ? res.data : res.data?.data || res.data?.members || [];
+      setMembers(list);
+    }).catch(() => {});
   }, []);
+
+  const handleSelectMemberForNewUser = (memberId: string) => {
+    const selected = members.find((m) => m.id === memberId);
+    if (selected) {
+      const fullName = `${selected.firstName} ${selected.lastName || ''}`.trim();
+      setFormData((prev) => ({
+        ...prev,
+        memberId,
+        name: fullName,
+        email: selected.email || prev.email,
+      }));
+    } else {
+      setFormData((prev) => ({ ...prev, memberId: '' }));
+    }
+  };
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,7 +151,8 @@ export default function UserManagement() {
     try {
       await api.post('/users', {
         ...formData,
-        scopedMinistryId: formData.scopedMinistryId || null
+        scopedMinistryId: formData.scopedMinistryId || null,
+        memberId: formData.memberId || null
       });
       setFormData({ 
         name: '', 
@@ -126,6 +160,7 @@ export default function UserManagement() {
         password: '',
         roleName: '',
         scopedMinistryId: '',
+        memberId: '',
         modules: availableModules.map(m => m.key)
       });
       fetchUsers();
@@ -145,6 +180,7 @@ export default function UserManagement() {
       email: user.email,
       roleName: user.roleName || '',
       scopedMinistryId: user.scopedMinistryId || '',
+      memberId: user.memberId || '',
       modules: user.permissions || availableModules.map(m => m.key),
       password: ''
     });
@@ -162,6 +198,7 @@ export default function UserManagement() {
         email: editFormData.email,
         roleName: editFormData.roleName,
         scopedMinistryId: editFormData.scopedMinistryId || null,
+        memberId: editFormData.memberId || null,
         modules: editFormData.modules,
         ...(editFormData.password ? { password: editFormData.password } : {})
       });
@@ -329,8 +366,12 @@ export default function UserManagement() {
           {users.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((user) => (
             <div key={user.id} className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-start gap-3.5 flex-1 min-w-0">
-                <div className="h-10 w-10 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center flex-shrink-0 font-bold">
-                  {user.name.charAt(0).toUpperCase()}
+                <div className="h-10 w-10 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center flex-shrink-0 font-bold overflow-hidden">
+                  {user.member?.photoUrl ? (
+                    <img src={resolveFileUrl(user.member.photoUrl)} alt={user.name} className="w-full h-full object-cover" />
+                  ) : (
+                    user.name.charAt(0).toUpperCase()
+                  )}
                 </div>
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -348,6 +389,17 @@ export default function UserManagement() {
                       <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1">
                         <Network className="w-3 h-3" /> Bidang: {user.scopedMinistry.name}
                       </span>
+                    )}
+                    {user.member && (
+                      user.member.status !== 'ACTIVE' ? (
+                        <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-red-50 text-red-700 border border-red-200">
+                          Jemaat Nonaktif — Akses Diblokir
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Tertaut Jemaat (1 Password)
+                        </span>
+                      )
                     )}
                   </div>
                   <div className="flex items-center gap-3 text-xs text-gray-500">
@@ -454,6 +506,27 @@ export default function UserManagement() {
             </div>
           ) : (
             <form onSubmit={handleAddUser} className="space-y-4">
+              {members.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Pilih dari Data Jemaat (Opsional — 1 Password Web & Mobile)
+                  </label>
+                  <select
+                    value={formData.memberId}
+                    onChange={(e) => handleSelectMemberForNewUser(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="">-- Buat User Non-Jemaat / Manual --</option>
+                    {members
+                      .filter((m) => m.status === 'ACTIVE' && !users.some((u) => u.memberId === m.id))
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.firstName} {m.lastName || ''} {m.email ? `(${m.email})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
               <Input 
                 label="Nama Lengkap" 
                 placeholder="Contoh: Budi Santoso"
@@ -470,12 +543,12 @@ export default function UserManagement() {
                 required
               />
               <Input 
-                label="Password" 
+                label={formData.memberId ? 'Password (Kosongkan untuk pakai password Mobile App)' : 'Password'}
                 type="password"
                 placeholder="Minimal 6 karakter"
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                required
+                required={!formData.memberId}
               />
               <Input 
                 label="Jabatan / Peran (Opsional)" 
@@ -533,6 +606,27 @@ export default function UserManagement() {
             </div>
 
             <form onSubmit={handleUpdateUser} className="space-y-4">
+              {members.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Tautkan ke Data Jemaat (Opsional — 1 Password Web & Mobile)
+                  </label>
+                  <select
+                    value={editFormData.memberId}
+                    onChange={(e) => setEditFormData({ ...editFormData, memberId: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="">-- Tidak Tertaut Jemaat --</option>
+                    {members
+                      .filter((m) => m.id === editFormData.memberId || !users.some((u) => u.memberId === m.id))
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.firstName} {m.lastName || ''} {m.email ? `(${m.email})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
               <Input
                 label="Nama Lengkap"
                 value={editFormData.name}

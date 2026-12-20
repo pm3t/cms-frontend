@@ -7,6 +7,7 @@ import api from '../../lib/axios';
 import { resolveFileUrl } from '../../lib/config';
 import LocationPickerModal from './LocationPickerModal';
 import RayonSelect from '../../components/ui/RayonSelect';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 export default function MemberProfile() {
     const { id } = useParams();
@@ -31,6 +32,17 @@ export default function MemberProfile() {
     const [selectedSkillId, setSelectedSkillId] = useState('');
     const [proficiency, setProficiency] = useState<number>(3);
     const [newMobilePassword, setNewMobilePassword] = useState('');
+
+    // Grant Web Admin Access Modal
+    const [grantAdminOpen, setGrantAdminOpen] = useState(false);
+    const [grantingAdmin, setGrantingAdmin] = useState(false);
+    const [ministriesForScope, setMinistriesForScope] = useState<any[]>([]);
+    const [grantForm, setGrantForm] = useState({
+        email: '',
+        roleName: '',
+        scopedMinistryId: '',
+        password: '',
+    });
 
     // Editing State
     const [isEditing, setIsEditing] = useState(false);
@@ -168,6 +180,46 @@ export default function MemberProfile() {
     const handleTabChange = (tab: 'profile' | 'family' | 'sacraments' | 'skills') => {
         setActiveTab(tab);
         if (tab === 'skills') fetchSkills();
+    };
+
+    const handleOpenGrantAdmin = () => {
+        setGrantForm({
+            email: member.email || '',
+            roleName: '',
+            scopedMinistryId: '',
+            password: '',
+        });
+        api.get('/ministry').then((res) => {
+            if (Array.isArray(res.data)) setMinistriesForScope(res.data);
+        }).catch(() => {});
+        setGrantAdminOpen(true);
+    };
+
+    const handleGrantAdminSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!grantForm.email.trim()) {
+            alert('Email wajib diisi untuk login Web Admin.');
+            return;
+        }
+        setGrantingAdmin(true);
+        try {
+            const fullName = `${member.firstName} ${member.lastName || ''}`.trim();
+            await api.post('/users', {
+                memberId: member.id,
+                name: fullName,
+                email: grantForm.email.trim(),
+                roleName: grantForm.roleName.trim() || undefined,
+                scopedMinistryId: grantForm.scopedMinistryId || null,
+                ...(grantForm.password.trim() ? { password: grantForm.password.trim() } : {}),
+            });
+            alert(`Akses Web Admin berhasil diberikan kepada ${fullName} (1 password untuk Web & Mobile)!`);
+            setGrantAdminOpen(false);
+            await fetchData();
+        } catch (err: any) {
+            alert(err.response?.data?.error || 'Gagal memberikan akses Web Admin.');
+        } finally {
+            setGrantingAdmin(false);
+        }
     };
 
     const handlePromoteToMember = async () => {
@@ -392,6 +444,30 @@ export default function MemberProfile() {
                                     <UserCheck className="w-3.5 h-3.5" />
                                     Jadikan Jemaat
                                 </button>
+                            )}
+                            {member.adminUser ? (
+                                member.status !== 'ACTIVE' ? (
+                                    <span className="inline-flex items-center gap-1 px-3 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-full">
+                                        <ShieldCheck className="w-3.5 h-3.5" />
+                                        Akses Web Admin Diblokir (Nonaktif)
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-full">
+                                        <ShieldCheck className="w-3.5 h-3.5" />
+                                        Web Admin: {member.adminUser.role?.name || 'Aktif'}
+                                    </span>
+                                )
+                            ) : (
+                                member.status === 'ACTIVE' && (
+                                    <button
+                                        type="button"
+                                        onClick={handleOpenGrantAdmin}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-full shadow-xs transition-colors cursor-pointer"
+                                    >
+                                        <ShieldCheck className="w-3.5 h-3.5" />
+                                        Beri Akses Web Admin
+                                    </button>
+                                )
                             )}
                         </div>
                     </div>
@@ -913,6 +989,83 @@ export default function MemberProfile() {
                     name: `${member.firstName} ${member.lastName || ''}`
                 }}
             />
+
+            {/* Grant Web Admin Access Modal */}
+            {grantAdminOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-xs">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-gray-100">
+                        <div className="p-5 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+                            <div>
+                                <h3 className="font-bold text-lg text-gray-900 flex items-center gap-2">
+                                    <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                                    Beri Akses Web Admin
+                                </h3>
+                                <p className="text-xs text-gray-500 mt-0.5">
+                                    Tautkan <strong>{member.firstName} {member.lastName || ''}</strong> dengan 1 password untuk Web Admin & Mobile App.
+                                </p>
+                            </div>
+                        </div>
+
+                        <form onSubmit={handleGrantAdminSubmit} className="p-5 space-y-4">
+                            <div>
+                                <label className="block text-xs font-bold text-gray-700 mb-1">Email Login *</label>
+                                <Input
+                                    type="email"
+                                    required
+                                    placeholder="email@gereja.org"
+                                    value={grantForm.email}
+                                    onChange={(e) => setGrantForm({ ...grantForm, email: e.target.value })}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-700 mb-1">Jabatan / Peran (Opsional)</label>
+                                <Input
+                                    placeholder="Contoh: Ketua Bidang Musik, Bendahara"
+                                    value={grantForm.roleName}
+                                    onChange={(e) => setGrantForm({ ...grantForm, roleName: e.target.value })}
+                                />
+                            </div>
+                            {ministriesForScope.length > 0 && (
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-700 mb-1">Batasi Akses ke Bidang / Unit (Opsional)</label>
+                                    <select
+                                        value={grantForm.scopedMinistryId}
+                                        onChange={(e) => setGrantForm({ ...grantForm, scopedMinistryId: e.target.value })}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                                    >
+                                        <option value="">-- Akses Semua Bidang --</option>
+                                        {flattenMinistryTree(ministriesForScope).map((m) => (
+                                            <option key={m.id} value={m.id}>{m.label}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+                            <div>
+                                <label className="block text-xs font-bold text-gray-700 mb-1">
+                                    Password (Kosongkan jika sudah punya password Mobile App)
+                                </label>
+                                <Input
+                                    type="password"
+                                    placeholder="Minimal 6 karakter"
+                                    value={grantForm.password}
+                                    onChange={(e) => setGrantForm({ ...grantForm, password: e.target.value })}
+                                />
+                                <p className="text-[11px] text-gray-500 mt-1">
+                                    Jika diisi, password ini otomatis berlaku untuk login Web Admin maupun Aplikasi Mobile. Hak akses detail per modul dapat diatur kapan saja di menu Manajemen User.
+                                </p>
+                            </div>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <Button type="button" variant="ghost" onClick={() => setGrantAdminOpen(false)} disabled={grantingAdmin}>
+                                    Batal
+                                </Button>
+                                <Button type="submit" disabled={grantingAdmin}>
+                                    {grantingAdmin ? 'Memproses...' : 'Aktifkan Akses Web Admin'}
+                                </Button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
