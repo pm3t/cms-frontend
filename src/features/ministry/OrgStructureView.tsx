@@ -16,6 +16,10 @@ import {
   RefreshCw,
   Home,
   ExternalLink,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Info,
 } from 'lucide-react';
 import api from '../../lib/axios';
 import { Button } from '../../components/ui/Button';
@@ -125,6 +129,7 @@ export default function OrgStructureView() {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'chart' | 'tree'>('chart');
   const [showSmallGroups, setShowSmallGroups] = useState<boolean>(true);
+  const [zoom, setZoom] = useState<number>(1);
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
 
   // Unit Create/Edit Modal
@@ -433,10 +438,10 @@ export default function OrgStructureView() {
         {hasChildren && !isCollapsed && (
           <div className="flex flex-col items-center">
             {/* Vertical stem down from parent */}
-            <div className="w-0.5 h-6 bg-gray-300" />
+            <div style={{ width: '2px', height: '28px', backgroundColor: '#94a3b8' }} />
 
             {/* Children Row (Sub-Units + Linked Small Groups) */}
-            <div className="flex items-start justify-center">
+            <div className="flex items-start">
               {childUnits.map((child, idx) => {
                 const isFirst = idx === 0;
                 const isLast = idx === totalBranches - 1;
@@ -446,14 +451,28 @@ export default function OrgStructureView() {
                   <div key={child.id} className="flex flex-col items-center px-3 relative">
                     {!isOnly && (
                       <div
-                        className="absolute top-0 h-0.5 bg-gray-300"
                         style={{
+                          position: 'absolute',
+                          top: 0,
+                          height: '2px',
+                          backgroundColor: '#94a3b8',
                           left: isFirst ? '50%' : 0,
                           right: isLast ? '50%' : 0,
                         }}
                       />
                     )}
-                    <div className="w-0.5 h-6 bg-gray-300" />
+                    <div style={{ width: '2px', height: '24px', backgroundColor: '#94a3b8' }} />
+                    <div
+                      style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '9999px',
+                        backgroundColor: '#64748b',
+                        marginTop: '-4px',
+                        marginBottom: '-4px',
+                        zIndex: 1,
+                      }}
+                    />
                     {renderOrgNodeCard(child)}
                   </div>
                 );
@@ -469,14 +488,34 @@ export default function OrgStructureView() {
                   <div key={`sg-${sg.id}`} className="flex flex-col items-center px-3 relative">
                     {!isOnly && (
                       <div
-                        className="absolute top-0 h-0.5 bg-gray-300"
                         style={{
+                          position: 'absolute',
+                          top: 0,
+                          height: '2px',
+                          backgroundColor: '#94a3b8',
                           left: isFirst ? '50%' : 0,
                           right: isLast ? '50%' : 0,
                         }}
                       />
                     )}
-                    <div className="w-0.5 h-6 bg-indigo-300" />
+                    <div
+                      style={{
+                        width: '2px',
+                        height: '24px',
+                        borderLeft: '2px dashed #6366f1',
+                      }}
+                    />
+                    <div
+                      style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '9999px',
+                        backgroundColor: '#6366f1',
+                        marginTop: '-4px',
+                        marginBottom: '-4px',
+                        zIndex: 1,
+                      }}
+                    />
                     <button
                       type="button"
                       onClick={() => navigate(`/small-groups/${sg.id}`)}
@@ -700,10 +739,64 @@ export default function OrgStructureView() {
           </Button>
         </div>
       ) : viewMode === 'chart' ? (
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-xs p-6 overflow-x-auto print:border-none print:shadow-none print:p-0">
-          <div className="min-w-max flex flex-col items-center gap-10 py-4">
-            <div className="flex items-start justify-center gap-8">
-              {roots.map((root) => renderOrgNodeCard(root))}
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden print:border-none print:shadow-none">
+          {/* Chart Canvas Top Bar (Zoom & Hierarchy Hint) */}
+          <div className="px-4 py-2.5 border-b border-gray-100 bg-gray-50/70 flex flex-wrap items-center justify-between gap-2 print:hidden">
+            <div className="flex items-center gap-2 text-xs text-gray-600">
+              {roots.length > 1 ? (
+                <span className="inline-flex items-center gap-1.5 text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg font-medium">
+                  <Info className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                  Terdapat {roots.length} unit sejajar di pucuk. Klik ikon <strong>Edit (✏️)</strong> pada unit lalu pilih <strong>Berada di Bawah (Induk)</strong> untuk menghubungkan garis hirarki.
+                </span>
+              ) : (
+                <span>Gunakan scroll horizontal atau tombol zoom jika bagan melebar.</span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 bg-white border border-gray-200 rounded-lg p-0.5">
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.1).toFixed(2)))}
+                className="p-1.5 text-gray-600 hover:bg-gray-100 rounded-md"
+                title="Perkecil"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-2 text-xs font-bold text-gray-700 min-w-[44px] text-center">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.min(1.3, +(z + 0.1).toFixed(2)))}
+                className="p-1.5 text-gray-600 hover:bg-gray-100 rounded-md"
+                title="Perbesar"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              {zoom !== 1 && (
+                <button
+                  type="button"
+                  onClick={() => setZoom(1)}
+                  className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md"
+                  title="Reset 100%"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Scrollable Org Chart Canvas (w-fit mx-auto prevents left-side flex clipping!) */}
+          <div className="overflow-x-auto overflow-y-auto p-6 bg-slate-50/40 print:bg-white print:p-0 print:overflow-visible">
+            <div
+              className="w-fit mx-auto py-4 px-4"
+              style={{
+                zoom: zoom as any,
+              }}
+            >
+              <div className="flex items-start gap-8">
+                {roots.map((root) => renderOrgNodeCard(root))}
+              </div>
             </div>
           </div>
         </div>
