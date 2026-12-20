@@ -402,9 +402,7 @@ export default function MemberProfile() {
                     <button onClick={() => handleTabChange('profile')} className={`px-4 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'profile' ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
                         Detail Profil
                     </button>
-                    <button onClick={() => handleTabChange('family')} className={`px-4 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'family' ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
-                        <Users className="w-4 h-4" /> Keluarga
-                    </button>
+                    {/* Tab Keluarga disembunyikan (pengelolaan keluarga melalui menu Keluarga / KKJ) */}
                     <button onClick={() => handleTabChange('sacraments')} className={`px-4 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'sacraments' ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
                         <BookOpen className="w-4 h-4" /> Sakramen
                     </button>
