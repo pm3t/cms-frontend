@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import {
   MapPin,
   Search,
-  Filter,
   Users,
   Building2,
   CheckCircle2,
@@ -15,20 +14,43 @@ import {
   Edit3,
   ExternalLink,
   RefreshCw,
+  Palette,
+  Pentagon,
+  CircleDot,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
 } from 'lucide-react';
 import api from '../../lib/axios';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import LocationPickerModal from './LocationPickerModal';
 import { resolveFileUrl } from '../../lib/config';
+import {
+  UNASSIGNED_RAYON,
+  UNASSIGNED_COLOR,
+  normalizeRayon,
+  buildRayonColorMap,
+  computeConvexHull,
+  expandPolygon,
+  clusterMembers,
+} from './mapUtils';
 
 // Color map for Member Categories
-const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string; pinHex: string }> = {
-  ADULT: { bg: 'bg-blue-100', border: 'border-blue-500', text: 'text-blue-700', pinHex: '#2563eb' },
-  YOUTH: { bg: 'bg-purple-100', border: 'border-purple-500', text: 'text-purple-700', pinHex: '#9333ea' },
-  CHILDREN: { bg: 'bg-emerald-100', border: 'border-emerald-500', text: 'text-emerald-700', pinHex: '#059669' },
-  ELDERLY: { bg: 'bg-amber-100', border: 'border-amber-500', text: 'text-amber-700', pinHex: '#d97706' },
+const CATEGORY_COLORS: Record<string, { label: string; bg: string; border: string; text: string; pinHex: string }> = {
+  ADULT: { label: 'Dewasa (Adult)', bg: 'bg-blue-100', border: 'border-blue-500', text: 'text-blue-700', pinHex: '#2563eb' },
+  YOUTH: { label: 'Remaja (Youth)', bg: 'bg-purple-100', border: 'border-purple-500', text: 'text-purple-700', pinHex: '#9333ea' },
+  CHILDREN: { label: 'Anak (Children)', bg: 'bg-emerald-100', border: 'border-emerald-500', text: 'text-emerald-700', pinHex: '#059669' },
+  ELDERLY: { label: 'Lansia (Elderly)', bg: 'bg-amber-100', border: 'border-amber-500', text: 'text-amber-700', pinHex: '#d97706' },
 };
+
+interface RayonStat {
+  name: string;
+  total: number;
+  mapped: number;
+  unmapped: number;
+  color: string;
+}
 
 export default function CongregationMap() {
   const [loading, setLoading] = useState<boolean>(true);
@@ -37,9 +59,15 @@ export default function CongregationMap() {
   // Filters
   const [search, setSearch] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [statusFilter] = useState<string>('');
   const [rayonFilter, setRayonFilter] = useState<string>('');
   const [hasCoordsFilter, setHasCoordsFilter] = useState<string>('');
+
+  // Map visualization controls
+  const [colorMode, setColorMode] = useState<'rayon' | 'category'>('rayon');
+  const [showBoundaries, setShowBoundaries] = useState<boolean>(true);
+  const [enableClustering, setEnableClustering] = useState<boolean>(true);
+  const [showRayonSidebar, setShowRayonSidebar] = useState<boolean>(true);
 
   // Active View Tab
   const [activeTab, setActiveTab] = useState<'map' | 'unmapped'>('map');
@@ -54,15 +82,19 @@ export default function CongregationMap() {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
+  const boundariesGroupRef = useRef<L.LayerGroup | null>(null);
+  const hqGroupRef = useRef<L.LayerGroup | null>(null);
+  const renderMarkersRef = useRef<() => void>(() => {});
+  const renderBoundariesRef = useRef<() => void>(() => {});
 
-  const fetchMapData = async () => {
+  // Fetch map data (rayon filtering is handled client-side so the Rayon sidebar always stays complete & instant)
+  const fetchMapData = useCallback(async () => {
     setLoading(true);
     try {
       const params: any = {};
       if (search) params.search = search;
       if (categoryFilter) params.category = categoryFilter;
       if (statusFilter) params.status = statusFilter;
-      if (rayonFilter) params.rayon = rayonFilter;
       if (hasCoordsFilter) params.hasCoordinates = hasCoordsFilter;
 
       const res = await api.get('/members/map', { params });
@@ -72,13 +104,13 @@ export default function CongregationMap() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, categoryFilter, statusFilter, hasCoordsFilter]);
 
   useEffect(() => {
     fetchMapData();
-  }, [categoryFilter, statusFilter, rayonFilter, hasCoordsFilter]);
+  }, [categoryFilter, statusFilter, hasCoordsFilter]);
 
-  // Handle Search submit / debounced search
+  // Handle debounced search
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchMapData();
@@ -86,12 +118,364 @@ export default function CongregationMap() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  // All members from current server query
+  const allMembers: any[] = useMemo(() => mapData?.members || [], [mapData]);
+
+  // Deterministic color map for every Rayon
+  const rayonColorMap = useMemo(() => {
+    const names = allMembers.map((m) => normalizeRayon(m.rayon));
+    return buildRayonColorMap(names);
+  }, [allMembers]);
+
+  // Per-Rayon summary for Sidebar & Dropdown
+  const rayonStats: RayonStat[] = useMemo(() => {
+    const statsMap: Record<string, { total: number; mapped: number }> = {};
+
+    allMembers.forEach((m) => {
+      const r = normalizeRayon(m.rayon);
+      if (!statsMap[r]) statsMap[r] = { total: 0, mapped: 0 };
+      statsMap[r].total += 1;
+      if (m.latitude !== null && m.longitude !== null) {
+        statsMap[r].mapped += 1;
+      }
+    });
+
+    return Object.entries(statsMap)
+      .map(([name, counts]) => ({
+        name,
+        total: counts.total,
+        mapped: counts.mapped,
+        unmapped: counts.total - counts.mapped,
+        color: rayonColorMap[name] || UNASSIGNED_COLOR,
+      }))
+      .sort((a, b) => {
+        if (a.name === UNASSIGNED_RAYON) return 1;
+        if (b.name === UNASSIGNED_RAYON) return -1;
+        if (b.total !== a.total) return b.total - a.total;
+        return a.name.localeCompare(b.name);
+      });
+  }, [allMembers, rayonColorMap]);
+
+  // Members filtered by active Rayon selection
+  const filteredMembers = useMemo(() => {
+    if (!rayonFilter) return allMembers;
+    return allMembers.filter((m) => normalizeRayon(m.rayon) === rayonFilter);
+  }, [allMembers, rayonFilter]);
+
+  const mappedMembers = useMemo(
+    () => filteredMembers.filter((m) => m.latitude !== null && m.longitude !== null),
+    [filteredMembers]
+  );
+
+  const unmappedList = useMemo(
+    () => filteredMembers.filter((m) => m.latitude === null || m.longitude === null),
+    [filteredMembers]
+  );
+
+  // Metrics reflect current filtered view
+  const metrics = useMemo(() => {
+    const totalMembers = filteredMembers.length;
+    const mappedMembersCount = mappedMembers.length;
+    const unmappedMembersCount = totalMembers - mappedMembersCount;
+    const assignedRayonCount = rayonStats.filter((r) => r.name !== UNASSIGNED_RAYON).length;
+
+    return {
+      totalMembers,
+      mappedMembersCount,
+      unmappedMembersCount,
+      mappedPercentage: totalMembers > 0 ? Math.round((mappedMembersCount / totalMembers) * 100) : 0,
+      assignedRayonCount,
+    };
+  }, [filteredMembers, mappedMembers, rayonStats]);
+
+  // Helper to resolve pin color for a member
+  const getMemberPinColor = useCallback(
+    (member: any): string => {
+      if (colorMode === 'rayon') {
+        const r = normalizeRayon(member.rayon);
+        return rayonColorMap[r] || UNASSIGNED_COLOR;
+      }
+      return (CATEGORY_COLORS[member.category] || CATEGORY_COLORS.ADULT).pinHex;
+    },
+    [colorMode, rayonColorMap]
+  );
+
+  // Helper to build a single member marker with popup
+  const createMemberMarker = useCallback(
+    (member: any) => {
+      const pinHex = getMemberPinColor(member);
+      const initial = member.firstName?.charAt(0) || 'J';
+      const rayonLabel = normalizeRayon(member.rayon);
+      const rayonHex = rayonColorMap[rayonLabel] || UNASSIGNED_COLOR;
+
+      const customIcon = L.divIcon({
+        className: 'custom-member-pin',
+        html: `
+          <div style="
+            background-color: ${pinHex};
+            color: white;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: 2.5px solid white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 13px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+            cursor: pointer;
+          ">
+            ${initial}
+          </div>
+        `,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+      });
+
+      const popupContent = document.createElement('div');
+      popupContent.style.fontFamily = 'sans-serif';
+      popupContent.style.minWidth = '230px';
+      popupContent.innerHTML = `
+        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px;">
+          <div style="width: 38px; height: 38px; border-radius: 50%; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-weight: bold; overflow: hidden; flex-shrink: 0;">
+            ${
+              member.photoUrl
+                ? `<img src="${resolveFileUrl(member.photoUrl)}" style="width:100%; height:100%; object-fit:cover;" />`
+                : `<span style="color:#3b82f6; font-size:14px;">${initial}</span>`
+            }
+          </div>
+          <div>
+            <h4 style="margin:0; font-size:14px; font-weight:bold; color:#0f172a;">${member.firstName} ${member.lastName || ''}</h4>
+            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:3px;">
+              <span style="font-size:10px; font-weight:700; background:#e0f2fe; color:#0369a1; padding:2px 6px; border-radius:10px;">
+                ${member.category} • ${member.status}
+              </span>
+              <span style="font-size:10px; font-weight:700; background:${rayonHex}18; color:${rayonHex}; border:1px solid ${rayonHex}40; padding:1px 6px; border-radius:10px;">
+                ${rayonLabel}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div style="font-size:12px; color:#475569; margin-bottom: 6px; line-height: 1.45;">
+          <div><strong>Alamat:</strong> ${member.address || 'Belum diisi'}</div>
+          <div><strong>Rayon:</strong> ${member.rayon || 'Belum diisi'}</div>
+          <div><strong>Telepon:</strong> ${member.phone || '-'}</div>
+          ${member.family ? `<div><strong>Keluarga:</strong> ${member.family.name}</div>` : ''}
+        </div>
+        <div style="display: flex; gap: 6px; margin-top: 8px;">
+          <button id="btn-edit-loc-${member.id}" style="flex:1; background:#2563eb; color:white; border:none; padding:6px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">
+            Ubah Lokasi
+          </button>
+          <a href="/members/${member.id}" style="text-decoration:none; background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:6px 10px; border-radius:6px; font-size:11px; font-weight:bold; text-align:center;">
+            Profil
+          </a>
+        </div>
+      `;
+
+      const marker = L.marker([member.latitude, member.longitude], { icon: customIcon }).bindPopup(popupContent);
+
+      marker.on('popupopen', () => {
+        setTimeout(() => {
+          const btn = document.getElementById(`btn-edit-loc-${member.id}`);
+          if (btn) {
+            btn.onclick = () => {
+              setSelectedMemberForPicker(member);
+              setPickerModalOpen(true);
+            };
+          }
+        }, 50);
+      });
+
+      return marker;
+    },
+    [getMemberPinColor, rayonColorMap]
+  );
+
+  // Render markers (with optional zoom-aware clustering)
+  const renderMarkers = useCallback(() => {
+    const map = mapInstanceRef.current;
+    const markersGroup = markersGroupRef.current;
+    if (!map || !markersGroup) return;
+
+    markersGroup.clearLayers();
+
+    if (mappedMembers.length === 0) return;
+
+    if (!enableClustering) {
+      mappedMembers.forEach((member) => {
+        createMemberMarker(member).addTo(markersGroup);
+      });
+      return;
+    }
+
+    const clusters = clusterMembers(map, mappedMembers, 46);
+
+    clusters.forEach((cluster) => {
+      if (cluster.members.length === 1) {
+        createMemberMarker(cluster.members[0]).addTo(markersGroup);
+        return;
+      }
+
+      const count = cluster.members.length;
+      const size = count >= 50 ? 48 : count >= 15 ? 42 : 36;
+
+      // Determine dominant color for cluster badge
+      let clusterColor = '#2563eb';
+      if (colorMode === 'rayon') {
+        const counts: Record<string, number> = {};
+        cluster.members.forEach((m) => {
+          const r = normalizeRayon(m.rayon);
+          counts[r] = (counts[r] || 0) + 1;
+        });
+        const dominantRayon = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+        clusterColor = rayonColorMap[dominantRayon] || '#2563eb';
+      }
+
+      const clusterIcon = L.divIcon({
+        className: 'custom-cluster-pin',
+        html: `
+          <div style="
+            background-color: ${clusterColor};
+            color: white;
+            width: ${size}px;
+            height: ${size}px;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 0 5px ${clusterColor}38, 0 4px 10px rgba(0,0,0,0.28);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: ${count >= 50 ? 14 : 13}px;
+            cursor: pointer;
+          ">
+            ${count}
+          </div>
+        `,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      });
+
+      // Tooltip breakdown by rayon
+      const rayonBreakdown: Record<string, number> = {};
+      cluster.members.forEach((m) => {
+        const r = normalizeRayon(m.rayon);
+        rayonBreakdown[r] = (rayonBreakdown[r] || 0) + 1;
+      });
+      const topRayons = Object.entries(rayonBreakdown)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([r, c]) => `${r}: ${c}`)
+        .join(' • ');
+
+      const clusterMarker = L.marker([cluster.center.lat, cluster.center.lng], {
+        icon: clusterIcon,
+      }).bindTooltip(
+        `<div style="font-family:sans-serif;font-size:11px;"><strong>${count} Jemaat</strong><br/><span style="color:#475569;">${topRayons}</span><br/><em style="color:#2563eb;">Klik untuk perbesar</em></div>`,
+        { direction: 'top', offset: [0, -size / 2] }
+      );
+
+      clusterMarker.on('click', () => {
+        const bounds = L.latLngBounds(
+          cluster.members.map((m) => [m.latitude, m.longitude] as L.LatLngExpression)
+        );
+        if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
+          map.setView([cluster.center.lat, cluster.center.lng], Math.min(map.getZoom() + 3, 18));
+        } else {
+          map.fitBounds(bounds, { padding: [55, 55], maxZoom: 17 });
+        }
+      });
+
+      clusterMarker.addTo(markersGroup);
+    });
+  }, [mappedMembers, enableClustering, colorMode, rayonColorMap, createMemberMarker]);
+
+  // Render Rayon boundary polygons / radius circles
+  const renderBoundaries = useCallback(() => {
+    const boundariesGroup = boundariesGroupRef.current;
+    if (!boundariesGroup) return;
+
+    boundariesGroup.clearLayers();
+    if (!showBoundaries) return;
+
+    // Group mapped members by Rayon
+    const grouped: Record<string, any[]> = {};
+    mappedMembers.forEach((m) => {
+      const r = normalizeRayon(m.rayon);
+      // Skip "Belum Ditentukan" polygons unless user explicitly selected it
+      if (r === UNASSIGNED_RAYON && rayonFilter !== UNASSIGNED_RAYON) return;
+      if (!grouped[r]) grouped[r] = [];
+      grouped[r].push(m);
+    });
+
+    Object.entries(grouped).forEach(([rayonName, members]) => {
+      const color = rayonColorMap[rayonName] || UNASSIGNED_COLOR;
+      const points = members.map((m) => ({ lat: m.latitude as number, lng: m.longitude as number }));
+      const hull = computeConvexHull(points);
+
+      const tooltipHtml = `<div style="font-family:sans-serif;font-size:12px;"><strong>${rayonName}</strong><br/><span style="color:#475569;">${members.length} jemaat terpetakan</span></div>`;
+
+      let layer: L.Path;
+
+      if (hull.length >= 3) {
+        const expanded = expandPolygon(hull, 0.0012);
+        layer = L.polygon(
+          expanded.map((p) => [p.lat, p.lng] as L.LatLngExpression),
+          {
+            color,
+            fillColor: color,
+            fillOpacity: rayonFilter === rayonName ? 0.18 : 0.1,
+            weight: rayonFilter === rayonName ? 2.5 : 1.8,
+            dashArray: rayonFilter === rayonName ? undefined : '6 4',
+          }
+        );
+      } else {
+        // 1 or 2 points (or collinear): draw radius circle around midpoint
+        const avgLat = points.reduce((s, p) => s + p.lat, 0) / points.length;
+        const avgLng = points.reduce((s, p) => s + p.lng, 0) / points.length;
+        let maxDist = 0;
+        const centerLatLng = L.latLng(avgLat, avgLng);
+        points.forEach((p) => {
+          const d = centerLatLng.distanceTo(L.latLng(p.lat, p.lng));
+          if (d > maxDist) maxDist = d;
+        });
+
+        layer = L.circle([avgLat, avgLng], {
+          radius: Math.max(maxDist + 250, 350),
+          color,
+          fillColor: color,
+          fillOpacity: rayonFilter === rayonName ? 0.16 : 0.09,
+          weight: rayonFilter === rayonName ? 2.5 : 1.8,
+          dashArray: rayonFilter === rayonName ? undefined : '6 4',
+        });
+      }
+
+      layer.bindTooltip(tooltipHtml, { sticky: true });
+      layer.on('click', () => {
+        setRayonFilter((prev) => (prev === rayonName ? '' : rayonName));
+      });
+      layer.addTo(boundariesGroup);
+    });
+  }, [mappedMembers, showBoundaries, rayonColorMap, rayonFilter]);
+
+  // Keep refs updated with latest render callbacks
+  useEffect(() => {
+    renderMarkersRef.current = renderMarkers;
+  }, [renderMarkers]);
+
+  useEffect(() => {
+    renderBoundariesRef.current = renderBoundaries;
+  }, [renderBoundaries]);
+
   // Destroy Leaflet map instance when leaving map tab or unmounting
   useEffect(() => {
     if (activeTab !== 'map' && mapInstanceRef.current) {
       mapInstanceRef.current.remove();
       mapInstanceRef.current = null;
       markersGroupRef.current = null;
+      boundariesGroupRef.current = null;
+      hqGroupRef.current = null;
     }
   }, [activeTab]);
 
@@ -101,21 +485,29 @@ export default function CongregationMap() {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
         markersGroupRef.current = null;
+        boundariesGroupRef.current = null;
+        hqGroupRef.current = null;
       }
     };
   }, []);
 
-  // Leaflet Map Initialization & Markers Update
+  // Re-invalidate map size when sidebar opens/closes
+  useEffect(() => {
+    if (activeTab === 'map' && mapInstanceRef.current) {
+      const t = setTimeout(() => {
+        mapInstanceRef.current?.invalidateSize();
+      }, 220);
+      return () => clearTimeout(t);
+    }
+  }, [showRayonSidebar, activeTab]);
+
+  // Initialize Leaflet Map, HQ Marker, and Fit Bounds when data or rayon filter changes
   useEffect(() => {
     if (activeTab !== 'map' || !mapContainerRef.current || !mapData) return;
 
     const timer = setTimeout(() => {
       if (!mapContainerRef.current) return;
 
-      const members = mapData.members || [];
-      const mappedMembers = members.filter((m: any) => m.latitude !== null && m.longitude !== null);
-
-      // Center location default (Church HQ or Jakarta)
       let centerLat = mapData.tenantHQ?.latitude || -6.2088;
       let centerLng = mapData.tenantHQ?.longitude || 106.8456;
 
@@ -131,6 +523,8 @@ export default function CongregationMap() {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
         markersGroupRef.current = null;
+        boundariesGroupRef.current = null;
+        hqGroupRef.current = null;
       }
 
       if (!mapInstanceRef.current) {
@@ -140,138 +534,77 @@ export default function CongregationMap() {
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         }).addTo(map);
 
+        boundariesGroupRef.current = L.layerGroup().addTo(map);
+        hqGroupRef.current = L.layerGroup().addTo(map);
         markersGroupRef.current = L.layerGroup().addTo(map);
+
+        map.on('zoomend', () => {
+          renderMarkersRef.current();
+        });
+
         mapInstanceRef.current = map;
       } else {
         mapInstanceRef.current.invalidateSize();
       }
 
       const map = mapInstanceRef.current;
-      const markersGroup = markersGroupRef.current;
+      const hqGroup = hqGroupRef.current;
 
-      if (markersGroup) {
-        markersGroup.clearLayers();
+      // Render Church HQ marker
+      if (hqGroup) {
+        hqGroup.clearLayers();
+        if (mapData.tenantHQ?.latitude && mapData.tenantHQ?.longitude) {
+          const hqIcon = L.divIcon({
+            className: 'custom-church-pin',
+            html: `<div style="background-color: #0f172a; color: white; width: 38px; height: 38px; border-radius: 50%; border: 3px solid white; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 8px rgba(0,0,0,0.35); font-size: 16px;">⛪</div>`,
+            iconSize: [38, 38],
+            iconAnchor: [19, 19],
+          });
+
+          L.marker([mapData.tenantHQ.latitude, mapData.tenantHQ.longitude], {
+            icon: hqIcon,
+            zIndexOffset: 500,
+          })
+            .bindPopup(
+              `
+              <div style="font-family: sans-serif; padding: 4px;">
+                <strong style="font-size: 14px; color: #0f172a;">${mapData.tenantHQ.name || 'Gereja Pusat'}</strong>
+                <p style="font-size: 12px; color: #64748b; margin: 4px 0 0 0;">${mapData.tenantHQ.address || 'Gedung Ibadah'}</p>
+              </div>
+            `
+            )
+            .addTo(hqGroup);
+        }
       }
 
-      const bounds: L.LatLngExpression[] = [];
-
-      // Add Church HQ Marker if present
-      if (mapData.tenantHQ?.latitude && mapData.tenantHQ?.longitude) {
-        const hqIcon = L.divIcon({
-          className: 'custom-church-pin',
-          html: `<div style="background-color: #1e293b; color: white; width: 36px; height: 36px; borderRadius: 50%; border: 3px solid white; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 6px rgba(0,0,0,0.3); font-weight: bold;">⛪</div>`,
-          iconSize: [36, 36],
-          iconAnchor: [18, 18],
-        });
-
-        const hqMarker = L.marker([mapData.tenantHQ.latitude, mapData.tenantHQ.longitude], { icon: hqIcon })
-          .bindPopup(`
-            <div style="font-family: sans-serif; padding: 4px;">
-              <strong style="font-size: 14px; color: #0f172a;">${mapData.tenantHQ.name || 'Gereja Pusat'}</strong>
-              <p style="font-size: 12px; color: #64748b; margin: 4px 0 0 0;">${mapData.tenantHQ.address || 'Gedung Ibadah'}</p>
-            </div>
-          `);
-
-        if (markersGroup) hqMarker.addTo(markersGroup);
+      // Compute bounds to focus on filtered members (include HQ when viewing all rayons)
+      const bounds: L.LatLngExpression[] = mappedMembers.map((m) => [m.latitude, m.longitude]);
+      if (!rayonFilter && mapData.tenantHQ?.latitude && mapData.tenantHQ?.longitude) {
         bounds.push([mapData.tenantHQ.latitude, mapData.tenantHQ.longitude]);
       }
 
-      // Add Member Markers
-      mappedMembers.forEach((member: any) => {
-        const colorConfig = CATEGORY_COLORS[member.category] || CATEGORY_COLORS.ADULT;
-        const initial = member.firstName?.charAt(0) || 'J';
-
-        const customIcon = L.divIcon({
-          className: 'custom-member-pin',
-          html: `
-            <div style="
-              background-color: ${colorConfig.pinHex};
-              color: white;
-              width: 32px;
-              height: 32px;
-              border-radius: 50%;
-              border: 2px solid white;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              font-weight: bold;
-              font-size: 13px;
-              box-shadow: 0 2px 5px rgba(0,0,0,0.25);
-              cursor: pointer;
-            ">
-              ${initial}
-            </div>
-          `,
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
-        });
-
-        const popupContent = document.createElement('div');
-        popupContent.style.fontFamily = 'sans-serif';
-        popupContent.style.minWidth = '220px';
-        popupContent.innerHTML = `
-          <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px;">
-            <div style="width: 38px; height: 38px; border-radius: 50%; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-weight: bold; overflow: hidden; shrink: 0;">
-              ${
-                member.photoUrl
-                  ? `<img src="${resolveFileUrl(member.photoUrl)}" style="width:100%; height:100%; object-fit:cover;" />`
-                  : `<span style="color:#3b82f6; font-size:14px;">${initial}</span>`
-              }
-            </div>
-            <div>
-              <h4 style="margin:0; font-size:14px; font-weight:bold; color:#0f172a;">${member.firstName} ${member.lastName || ''}</h4>
-              <span style="font-size:11px; font-weight:bold; background:#e0f2fe; color:#0369a1; padding:2px 6px; border-radius:10px; display:inline-block; margin-top:2px;">
-                ${member.category} • ${member.status}
-              </span>
-            </div>
-          </div>
-          <div style="font-size:12px; color:#475569; margin-bottom: 6px; line-height: 1.4;">
-            <div><strong>Alamat:</strong> ${member.address || 'Belum diisi'}</div>
-            <div><strong>Rayon:</strong> ${member.rayon || 'Belum diisi'}</div>
-            <div><strong>Telepon:</strong> ${member.phone || '-'}</div>
-            ${member.family ? `<div><strong>Keluarga:</strong> ${member.family.name}</div>` : ''}
-          </div>
-          <div style="display: flex; gap: 6px; margin-top: 8px;">
-            <button id="btn-edit-loc-${member.id}" style="flex:1; background:#2563eb; color:white; border:none; padding:6px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">
-              Ubah Lokasi
-            </button>
-            <a href="/members/${member.id}" style="text-decoration:none; background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:6px 10px; border-radius:6px; font-size:11px; font-weight:bold; text-align:center;">
-              Profil
-            </a>
-          </div>
-        `;
-
-        const marker = L.marker([member.latitude, member.longitude], { icon: customIcon })
-          .bindPopup(popupContent);
-
-        marker.on('popupopen', () => {
-          setTimeout(() => {
-            const btn = document.getElementById(`btn-edit-loc-${member.id}`);
-            if (btn) {
-              btn.onclick = () => {
-                setSelectedMemberForPicker(member);
-                setPickerModalOpen(true);
-              };
-            }
-          }, 50);
-        });
-
-        if (markersGroup) marker.addTo(markersGroup);
-        bounds.push([member.latitude, member.longitude]);
-      });
-
-      // Fit bounds if markers exist
       if (bounds.length > 0 && map) {
         if (bounds.length === 1) {
-          map.setView(bounds[0], 14);
+          map.setView(bounds[0], 15);
         } else {
-          map.fitBounds(L.latLngBounds(bounds), { padding: [40, 40], maxZoom: 15 });
+          map.fitBounds(L.latLngBounds(bounds), { padding: [45, 45], maxZoom: 16 });
         }
       }
-    }, 200);
+
+      renderBoundariesRef.current();
+      renderMarkersRef.current();
+    }, 150);
 
     return () => clearTimeout(timer);
-  }, [activeTab, mapData]);
+  }, [activeTab, mapData, rayonFilter, mappedMembers]);
+
+  // Re-render boundaries & markers immediately when visualization toggles change (without resetting zoom/pan)
+  useEffect(() => {
+    if (activeTab === 'map' && mapInstanceRef.current) {
+      renderBoundaries();
+      renderMarkers();
+    }
+  }, [activeTab, colorMode, showBoundaries, enableClustering, renderBoundaries, renderMarkers]);
 
   // Handle location update save from modal
   const handleSaveLocation = async (locData: any) => {
@@ -289,7 +622,7 @@ export default function CongregationMap() {
       await api.patch('/tenant/profile', {
         latitude: locData.latitude,
         longitude: locData.longitude,
-        address: locData.address || undefined
+        address: locData.address || undefined,
       });
       alert('Lokasi Peta Gereja Pusat (HQ) berhasil diperbarui!');
       await fetchMapData();
@@ -298,20 +631,9 @@ export default function CongregationMap() {
     }
   };
 
-  const metrics = mapData?.metrics || {
-    totalMembers: 0,
-    mappedMembersCount: 0,
-    unmappedMembersCount: 0,
-    mappedPercentage: 0,
-    byRayon: {},
-    byCategory: {},
+  const handleSelectRayon = (name: string) => {
+    setRayonFilter((prev) => (prev === name ? '' : name));
   };
-
-  const unmappedList = (mapData?.members || []).filter(
-    (m: any) => m.latitude === null || m.longitude === null
-  );
-
-  const rayonOptions = Object.keys(metrics.byRayon || {});
 
   return (
     <div className="space-y-6">
@@ -345,7 +667,9 @@ export default function CongregationMap() {
             <Users className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Jemaat</p>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+              {rayonFilter ? `Jemaat (${rayonFilter})` : 'Total Jemaat'}
+            </p>
             <h3 className="text-2xl font-bold text-gray-900">{metrics.totalMembers}</h3>
           </div>
         </div>
@@ -381,7 +705,7 @@ export default function CongregationMap() {
           </div>
           <div>
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Wilayah / Rayon</p>
-            <h3 className="text-2xl font-bold text-gray-900">{rayonOptions.length}</h3>
+            <h3 className="text-2xl font-bold text-gray-900">{metrics.assignedRayonCount}</h3>
           </div>
         </div>
       </div>
@@ -423,9 +747,9 @@ export default function CongregationMap() {
               onChange={(e) => setRayonFilter(e.target.value)}
             >
               <option value="">Semua Rayon / Sektor</option>
-              {rayonOptions.map((r) => (
-                <option key={r} value={r}>
-                  {r}
+              {rayonStats.map((r) => (
+                <option key={r.name} value={r.name}>
+                  {r.name} ({r.total})
                 </option>
               ))}
             </select>
@@ -465,40 +789,246 @@ export default function CongregationMap() {
           </div>
         </div>
 
+        {/* Map Visualization Controls Bar (visible on map tab) */}
+        {activeTab === 'map' && (
+          <div className="px-4 py-2.5 border-b border-gray-200 bg-white flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Toggle Rayon Sidebar */}
+              <button
+                onClick={() => setShowRayonSidebar((prev) => !prev)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors"
+                title={showRayonSidebar ? 'Sembunyikan Panel Rayon' : 'Tampilkan Panel Rayon'}
+              >
+                {showRayonSidebar ? (
+                  <PanelLeftClose className="w-3.5 h-3.5 text-blue-600" />
+                ) : (
+                  <PanelLeftOpen className="w-3.5 h-3.5 text-gray-500" />
+                )}
+                Panel Rayon
+              </button>
+
+              {/* Color Mode Toggle */}
+              <div className="flex items-center gap-1.5 bg-gray-100 p-0.5 rounded-lg border border-gray-200">
+                <span className="text-[11px] font-semibold text-gray-500 pl-2 pr-1 flex items-center gap-1">
+                  <Palette className="w-3.5 h-3.5" />
+                  Warna Pin:
+                </span>
+                <button
+                  onClick={() => setColorMode('rayon')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                    colorMode === 'rayon'
+                      ? 'bg-white text-blue-600 shadow-xs'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  Per Rayon
+                </button>
+                <button
+                  onClick={() => setColorMode('category')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                    colorMode === 'category'
+                      ? 'bg-white text-blue-600 shadow-xs'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  Kategori Usia
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Toggle Boundaries */}
+              <button
+                onClick={() => setShowBoundaries((prev) => !prev)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                  showBoundaries
+                    ? 'bg-blue-50 border-blue-200 text-blue-700'
+                    : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <Pentagon className="w-3.5 h-3.5" />
+                Batas Wilayah: {showBoundaries ? 'Aktif' : 'Nonaktif'}
+              </button>
+
+              {/* Toggle Clustering */}
+              <button
+                onClick={() => setEnableClustering((prev) => !prev)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                  enableClustering
+                    ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                    : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <CircleDot className="w-3.5 h-3.5" />
+                Cluster Pin: {enableClustering ? 'Aktif' : 'Nonaktif'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Tab Content */}
         {activeTab === 'map' ? (
-          <div className="relative w-full h-[600px] bg-gray-100">
-            {loading && (
-              <div className="absolute inset-0 z-20 bg-white/70 backdrop-blur-xs flex items-center justify-center font-semibold text-gray-600">
-                Memuat data sebaran peta...
-              </div>
-            )}
-            <div ref={mapContainerRef} className="w-full h-full z-0" />
+          <div className="flex flex-col lg:flex-row">
+            {/* Rayon Summary Sidebar */}
+            {showRayonSidebar && (
+              <aside className="w-full lg:w-72 shrink-0 border-b lg:border-b-0 lg:border-r border-gray-200 bg-gray-50/50 flex flex-col max-h-[260px] lg:max-h-[620px]">
+                <div className="p-3.5 border-b border-gray-200 bg-white flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+                      Ringkasan per Rayon
+                    </h3>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Klik rayon untuk fokus & zoom peta
+                    </p>
+                  </div>
+                  {rayonFilter && (
+                    <button
+                      onClick={() => setRayonFilter('')}
+                      className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-0.5"
+                    >
+                      <X className="w-3 h-3" /> Reset
+                    </button>
+                  )}
+                </div>
 
-            {/* Legend Overlay */}
-            <div className="absolute bottom-4 right-4 z-10 bg-white/95 backdrop-blur-sm p-3 rounded-xl border border-gray-200 shadow-lg text-xs space-y-2">
-              <p className="font-bold text-gray-800 border-b pb-1">Legenda Kategori Jemaat</p>
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-blue-600 inline-block border border-white"></span>
-                <span className="text-gray-700">Dewasa (Adult)</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-purple-600 inline-block border border-white"></span>
-                <span className="text-gray-700">Remaja (Youth)</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-emerald-600 inline-block border border-white"></span>
-                <span className="text-gray-700">Anak (Children)</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-amber-600 inline-block border border-white"></span>
-                <span className="text-gray-700">Lansia (Elderly)</span>
-              </div>
-              <div className="flex items-center gap-2 pt-1 border-t">
-                <span className="w-3.5 h-3.5 rounded-full bg-slate-900 text-[9px] text-white flex items-center justify-center font-bold">
-                  ⛪
-                </span>
-                <span className="text-gray-800 font-bold">Gereja Pusat (HQ)</span>
+                <div className="p-2.5 overflow-y-auto space-y-1.5 flex-1">
+                  {/* All Rayons Item */}
+                  <button
+                    onClick={() => setRayonFilter('')}
+                    className={`w-full text-left p-2.5 rounded-xl border transition-all ${
+                      rayonFilter === ''
+                        ? 'bg-blue-50/90 border-blue-300 shadow-xs'
+                        : 'bg-white border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-gray-900">Semua Rayon</span>
+                      <span className="text-xs font-extrabold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">
+                        {allMembers.length}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-1">
+                      {allMembers.filter((m) => m.latitude !== null && m.longitude !== null).length} terpetakan dari{' '}
+                      {allMembers.length} jemaat
+                    </p>
+                  </button>
+
+                  {/* Individual Rayon Items */}
+                  {rayonStats.map((r) => {
+                    const isSelected = rayonFilter === r.name;
+                    const pct = r.total > 0 ? Math.round((r.mapped / r.total) * 100) : 0;
+
+                    return (
+                      <button
+                        key={r.name}
+                        onClick={() => handleSelectRayon(r.name)}
+                        className={`w-full text-left p-2.5 rounded-xl border transition-all ${
+                          isSelected
+                            ? 'bg-white border-blue-500 ring-2 ring-blue-100 shadow-xs'
+                            : 'bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-3 h-3 rounded-full shrink-0 border border-white shadow-xs"
+                              style={{ backgroundColor: r.color }}
+                            />
+                            <span className="text-xs font-bold text-gray-900 truncate">{r.name}</span>
+                          </div>
+                          <span className="text-xs font-bold text-gray-700 bg-gray-100 px-2 py-0.5 rounded-full shrink-0">
+                            {r.total}
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between text-[11px] text-gray-500">
+                          <span>
+                            {r.mapped}/{r.total} terpetakan
+                          </span>
+                          <span className="font-semibold text-gray-700">{pct}%</span>
+                        </div>
+
+                        <div className="mt-1 h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${pct}%`, backgroundColor: r.color }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+            )}
+
+            {/* Map Canvas */}
+            <div className="relative flex-1 h-[620px] bg-gray-100">
+              {loading && (
+                <div className="absolute inset-0 z-20 bg-white/70 backdrop-blur-xs flex items-center justify-center font-semibold text-gray-600">
+                  Memuat data sebaran peta...
+                </div>
+              )}
+
+              {rayonFilter && (
+                <div className="absolute top-3 left-14 z-10 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-full border border-blue-200 shadow-md flex items-center gap-2 text-xs font-bold text-blue-700">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: rayonColorMap[rayonFilter] || UNASSIGNED_COLOR }}
+                  />
+                  Fokus: {rayonFilter} ({mappedMembers.length} pin)
+                  <button
+                    onClick={() => setRayonFilter('')}
+                    className="text-gray-400 hover:text-gray-700 ml-1"
+                    title="Tampilkan semua rayon"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <div ref={mapContainerRef} className="w-full h-full z-0" />
+
+              {/* Dynamic Legend Overlay */}
+              <div className="absolute bottom-4 right-4 z-10 bg-white/95 backdrop-blur-sm p-3 rounded-xl border border-gray-200 shadow-lg text-xs space-y-1.5 max-w-[220px] max-h-[240px] overflow-y-auto">
+                <p className="font-bold text-gray-800 border-b pb-1">
+                  {colorMode === 'rayon' ? 'Legenda Wilayah / Rayon' : 'Legenda Kategori Jemaat'}
+                </p>
+
+                {colorMode === 'rayon' ? (
+                  rayonStats.length === 0 ? (
+                    <p className="text-gray-400 italic">Belum ada data rayon</p>
+                  ) : (
+                    rayonStats.map((r) => (
+                      <div key={r.name} className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-3 h-3 rounded-full inline-block border border-white shrink-0"
+                            style={{ backgroundColor: r.color }}
+                          />
+                          <span className="text-gray-700 truncate">{r.name}</span>
+                        </div>
+                        <span className="text-[10px] font-bold text-gray-500">{r.mapped}</span>
+                      </div>
+                    ))
+                  )
+                ) : (
+                  Object.entries(CATEGORY_COLORS).map(([key, cfg]) => (
+                    <div key={key} className="flex items-center gap-2">
+                      <span
+                        className="w-3 h-3 rounded-full inline-block border border-white shrink-0"
+                        style={{ backgroundColor: cfg.pinHex }}
+                      />
+                      <span className="text-gray-700">{cfg.label}</span>
+                    </div>
+                  ))
+                )}
+
+                <div className="flex items-center gap-2 pt-1 border-t">
+                  <span className="w-3.5 h-3.5 rounded-full bg-slate-900 text-[9px] text-white flex items-center justify-center font-bold shrink-0">
+                    ⛪
+                  </span>
+                  <span className="text-gray-800 font-bold">Gereja Pusat (HQ)</span>
+                </div>
               </div>
             </div>
           </div>
@@ -595,7 +1125,7 @@ export default function CongregationMap() {
           latitude: mapData?.tenantHQ?.latitude,
           longitude: mapData?.tenantHQ?.longitude,
           address: mapData?.tenantHQ?.address,
-          name: mapData?.tenantHQ?.name || 'Gereja Pusat (HQ)'
+          name: mapData?.tenantHQ?.name || 'Gereja Pusat (HQ)',
         }}
       />
     </div>
