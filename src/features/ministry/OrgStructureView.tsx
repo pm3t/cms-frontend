@@ -26,6 +26,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { toast } from '../../components/ui/Toast';
 import { resolveFileUrl } from '../../lib/config';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 export const UNIT_TYPE_META: Record<
   string,
@@ -917,13 +918,11 @@ export default function OrgStructureView() {
                     onChange={(e) => setUnitForm({ ...unitForm, parentId: e.target.value })}
                   >
                     <option value="">-- Pucuk Hirarki (Tanpa Induk) --</option>
-                    {flatUnits
-                      .filter((u) => u.id !== editingUnit?.id)
-                      .map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name} ({UNIT_TYPE_META[u.unitType]?.label || u.unitType})
-                        </option>
-                      ))}
+                    {flattenMinistryTree(flatUnits, editingUnit?.id).map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.label} ({UNIT_TYPE_META[u.item.unitType]?.label || u.item.unitType})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

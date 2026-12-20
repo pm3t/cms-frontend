@@ -4,6 +4,7 @@ import { Calendar, MapPin, Users, Plus, Pencil, Trash2, ChevronRight, X, Clock, 
 import { Button } from '../../components/ui/Button';
 import EventForm from './EventForm';
 import { Link } from 'react-router-dom';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 export default function EventDashboard() {
     const [events, setEvents] = useState<any[]>([]);
@@ -102,8 +103,8 @@ export default function EventDashboard() {
                             className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white"
                         >
                             <option value="">Semua Bidang Penyelenggara</option>
-                            {ministries.map(m => (
-                                <option key={m.id} value={m.id}>{m.name}</option>
+                            {flattenMinistryTree(ministries).map(m => (
+                                <option key={m.id} value={m.id}>{m.label}</option>
                             ))}
                         </select>
                     )}

@@ -4,6 +4,7 @@ import { PieChart, AlertCircle, Edit2, Plus, Network, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Pagination } from '../../components/ui/Pagination';
 import { toast } from '../../components/ui/Toast';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 export default function FinanceBudget() {
     const [year, setYear] = useState(new Date().getFullYear());
@@ -272,8 +273,8 @@ export default function FinanceBudget() {
                                         className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
                                     >
                                         <option value="">-- Umum / Gereja Pusat --</option>
-                                        {ministries.map((m) => (
-                                            <option key={m.id} value={m.id}>{m.name}</option>
+                                        {flattenMinistryTree(ministries).map((m) => (
+                                            <option key={m.id} value={m.id}>{m.label}</option>
                                         ))}
                                     </select>
                                 </div>

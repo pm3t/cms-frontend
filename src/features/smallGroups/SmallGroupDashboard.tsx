@@ -4,6 +4,7 @@ import { Users, Plus, Edit2, Trash2, Network } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import api from '../../lib/axios';
 import { toast } from '../../components/ui/Toast';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 export default function SmallGroupDashboard() {
     const [groups, setGroups] = useState<any[]>([]);
@@ -187,8 +188,8 @@ export default function SmallGroupDashboard() {
                                         <label className="block text-sm font-medium text-gray-700 mb-1">Bidang / Unit Induk</label>
                                         <select value={ministryId} onChange={e => setMinistryId(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-primary-500">
                                             <option value="">-- Tidak Ditautkan --</option>
-                                            {ministries.map(m => (
-                                                <option key={m.id} value={m.id}>{m.name}</option>
+                                            {flattenMinistryTree(ministries).map(m => (
+                                                <option key={m.id} value={m.id}>{m.label}</option>
                                             ))}
                                         </select>
                                     </div>

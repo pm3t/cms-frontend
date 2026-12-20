@@ -4,6 +4,7 @@ import { X, Save } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import Select from 'react-select';
 import api from '../../lib/axios';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 interface TransactionFormProps {
     isOpen: boolean;
@@ -212,7 +213,7 @@ export default function TransactionForm({ isOpen, onClose, onSuccess }: Transact
                                 <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Bidang / Departemen Terkait (Opsional)</label>
                                 <select value={ministryId} onChange={e => setMinistryId(e.target.value)} className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white">
                                     <option value="">-- Umum / Tidak Terikat Bidang --</option>
-                                    {ministries.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                                    {flattenMinistryTree(ministries).map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
                                 </select>
                             </div>
                         )}

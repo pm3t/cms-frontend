@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import api from '../../lib/axios';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 import { BookOpen, Plus, Trash2, Upload, History, Tag, Mic, Calendar, X, FileText, Music, Video, Image, Eye } from 'lucide-react';
 import { documentService } from './documentService';
 import type { Document, DocumentCategory } from './documentService';
@@ -164,7 +165,7 @@ export default function LibraryView({ documents, onRefresh }: Props) {
         {ministries.length > 0 && (
           <select value={ministryFilter} onChange={e => setMinistryFilter(e.target.value)} className="border border-gray-200 rounded-xl px-4 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
             <option value="">Semua Bidang / Departemen</option>
-            {ministries.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            {flattenMinistryTree(ministries).map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
         )}
       </div>
@@ -289,7 +290,7 @@ export default function LibraryView({ documents, onRefresh }: Props) {
                   <label className="text-sm font-bold text-gray-700 block mb-1">Arsip Bidang / Departemen (Opsional)</label>
                   <select value={form.ministryId} onChange={e => setForm(f => ({ ...f, ministryId: e.target.value }))} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
                     <option value="">-- Arsip Umum Gereja --</option>
-                    {ministries.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    {flattenMinistryTree(ministries).map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
                   </select>
                 </div>
               )}

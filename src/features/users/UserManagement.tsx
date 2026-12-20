@@ -18,6 +18,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Pagination } from '../../components/ui/Pagination';
 import { useSubscription } from '../../hooks/useBilling';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 interface ModuleDefinition {
   key: string;
@@ -493,8 +494,8 @@ export default function UserManagement() {
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
                   >
                     <option value="">-- Akses Semua Bidang (Gereja Pusat) --</option>
-                    {ministries.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
+                    {flattenMinistryTree(ministries).map((m) => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
                     ))}
                   </select>
                   <p className="text-[11px] text-gray-500 mt-1">
@@ -562,8 +563,8 @@ export default function UserManagement() {
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
                   >
                     <option value="">-- Akses Semua Bidang (Gereja Pusat) --</option>
-                    {ministries.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
+                    {flattenMinistryTree(ministries).map((m) => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
                     ))}
                   </select>
                 </div>

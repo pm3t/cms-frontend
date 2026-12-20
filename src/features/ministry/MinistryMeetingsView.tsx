@@ -23,6 +23,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { toast } from '../../components/ui/Toast';
 import { resolveFileUrl } from '../../lib/config';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 const MEETING_TYPES: Record<string, { label: string; color: string }> = {
   RAPAT: { label: 'Rapat Koordinasi', color: 'bg-blue-100 text-blue-700' },
@@ -317,9 +318,9 @@ export default function MinistryMeetingsView() {
             onChange={(e) => setSelectedMinistryId(e.target.value)}
           >
             <option value="">Semua Unit Pelayanan</option>
-            {ministries.map((m) => (
+            {flattenMinistryTree(ministries).map((m) => (
               <option key={m.id} value={m.id}>
-                {m.name}
+                {m.label}
               </option>
             ))}
           </select>
@@ -697,9 +698,9 @@ export default function MinistryMeetingsView() {
                     required
                   >
                     <option value="">-- Pilih Unit --</option>
-                    {ministries.map((m) => (
+                    {flattenMinistryTree(ministries).map((m) => (
                       <option key={m.id} value={m.id}>
-                        {m.name}
+                        {m.label}
                       </option>
                     ))}
                   </select>

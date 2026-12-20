@@ -3,6 +3,7 @@ import { Button } from '../../components/ui/Button';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/axios';
 import { Send, Users, MessageSquare, Mail, Smartphone, Loader2, CheckCircle2, AlertCircle, UserX, Network } from 'lucide-react';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 interface Template {
   id: string;
@@ -145,8 +146,8 @@ export default function BulkMessaging() {
                     required
                   >
                     <option value="">-- Pilih Unit / Bidang --</option>
-                    {(ministries || []).map((m: any) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
+                    {flattenMinistryTree(ministries || []).map((m) => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
                     ))}
                   </select>
                 </div>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../lib/axios';
 import { X, Save } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import { flattenMinistryTree } from '../../lib/ministryTree';
 
 interface EventFormProps {
     isOpen: boolean;
@@ -167,8 +168,8 @@ export default function EventForm({ isOpen, event, onClose, onSuccess }: EventFo
                                 className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-primary-500"
                             >
                                 <option value="">-- Acara Umum Gereja --</option>
-                                {ministries.map(m => (
-                                    <option key={m.id} value={m.id}>{m.name}</option>
+                                {flattenMinistryTree(ministries).map(m => (
+                                    <option key={m.id} value={m.id}>{m.label}</option>
                                 ))}
                             </select>
                         </div>
