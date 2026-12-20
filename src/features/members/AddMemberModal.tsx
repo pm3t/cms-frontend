@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import RayonSelect from '../../components/ui/RayonSelect';
 import { X, UserPlus } from 'lucide-react';
 import api from '../../lib/axios';
 
@@ -265,10 +266,9 @@ export default function AddMemberModal({ isOpen, onClose, onSuccess, defaultMemb
                         <div className="grid grid-cols-2 gap-5">
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">Rayon / Sektor Wilayah</label>
-                                <Input
-                                    placeholder="e.g. Rayon 1 / Sektor Barat"
+                                <RayonSelect
                                     value={formData.rayon}
-                                    onChange={e => setFormData({ ...formData, rayon: e.target.value })}
+                                    onChange={val => setFormData({ ...formData, rayon: val })}
                                 />
                             </div>
                             <div>

@@ -1844,7 +1844,13 @@ function CounselingForm({ members, onClose, onRefresh, initialData }: Counseling
 }
 
 // 3. Prayer Request Form
-function PrayerForm({ members, onClose, onRefresh }: FormProps) {
+interface PastoralFormProps {
+  members: any[];
+  onClose: () => void;
+  onRefresh: () => void;
+}
+
+function PrayerForm({ members, onClose, onRefresh }: PastoralFormProps) {
   const [mId, setMId] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -2084,7 +2090,7 @@ function CareGroupForm({ onClose, onRefresh }: CareGroupFormProps) {
 }
 
 // 5. Crisis Form
-function CrisisForm({ members, onClose, onRefresh }: FormProps) {
+function CrisisForm({ members, onClose, onRefresh }: PastoralFormProps) {
   const [mId, setMId] = useState('');
   const [type, setType] = useState<'BEREAVEMENT' | 'SICKNESS' | 'FINANCIAL' | 'FAMILY' | 'ACCIDENT' | 'OTHER'>('SICKNESS');
   const [severity, setSeverity] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'>('MEDIUM');

@@ -6,6 +6,7 @@ import { ArrowLeft, Camera, Users, BookOpen, Save, Trash2, Plus, ShieldCheck, Ma
 import api from '../../lib/axios';
 import { resolveFileUrl } from '../../lib/config';
 import LocationPickerModal from './LocationPickerModal';
+import RayonSelect from '../../components/ui/RayonSelect';
 
 export default function MemberProfile() {
     const { id } = useParams();
@@ -399,18 +400,18 @@ export default function MemberProfile() {
                 {/* Tabs */}
                 <div className="flex border-t border-gray-100 px-4">
                     <button onClick={() => handleTabChange('profile')} className={`px-4 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'profile' ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
-                        Profile Details
+                        Detail Profil
                     </button>
                     <button onClick={() => handleTabChange('family')} className={`px-4 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'family' ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
-                        <Users className="w-4 h-4" /> Family
+                        <Users className="w-4 h-4" /> Keluarga
                     </button>
                     <button onClick={() => handleTabChange('sacraments')} className={`px-4 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'sacraments' ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
-                        <BookOpen className="w-4 h-4" /> Sacraments
+                        <BookOpen className="w-4 h-4" /> Sakramen
                     </button>
                     {/* Only show Skills tab if ministry_management is available (not false = unknown or true) */}
                     {hasMinistryFeature !== false && (
                         <button onClick={() => handleTabChange('skills')} className={`px-4 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'skills' ? 'border-primary-500 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
-                            <ShieldCheck className="w-4 h-4" /> Skills & Talents
+                            <ShieldCheck className="w-4 h-4" /> Talenta & Pelayanan
                         </button>
                     )}
                 </div>
@@ -420,9 +421,9 @@ export default function MemberProfile() {
             {activeTab === 'profile' && (
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 animate-in fade-in space-y-6">
                     <div className="flex justify-between items-center border-b pb-3">
-                        <h3 className="text-lg font-bold text-gray-900">Personal Information</h3>
+                        <h3 className="text-lg font-bold text-gray-900">Informasi Pribadi</h3>
                         {!isEditing ? (
-                            <Button onClick={() => setIsEditing(true)}>Edit Profile</Button>
+                            <Button onClick={() => setIsEditing(true)}>Edit Profil</Button>
                         ) : (
                             <div className="flex gap-2">
                                 <Button variant="ghost" onClick={() => {
@@ -447,9 +448,9 @@ export default function MemberProfile() {
                                         latitude: member.latitude ?? null,
                                         longitude: member.longitude ?? null,
                                     });
-                                }}>Cancel</Button>
+                                }}>Batal</Button>
                                 <Button onClick={handleSaveProfile} className="flex items-center gap-1">
-                                    <Save className="w-4 h-4" /> Save
+                                    <Save className="w-4 h-4" /> Simpan
                                 </Button>
                             </div>
                         )}
@@ -599,12 +600,18 @@ export default function MemberProfile() {
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Rayon / Sektor Wilayah</label>
-                            <Input 
-                                value={isEditing ? editForm.rayon : (member.rayon || '')} 
-                                onChange={e => setEditForm({ ...editForm, rayon: e.target.value })}
-                                readOnly={!isEditing} 
-                                placeholder="e.g. Rayon 1"
-                            />
+                            {isEditing ? (
+                                <RayonSelect
+                                    value={editForm.rayon}
+                                    onChange={val => setEditForm({ ...editForm, rayon: val })}
+                                />
+                            ) : (
+                                <Input
+                                    value={member.rayon || ''}
+                                    readOnly
+                                    placeholder="Belum ditentukan"
+                                />
+                            )}
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Kecamatan (District)</label>
@@ -689,30 +696,30 @@ export default function MemberProfile() {
 
             {activeTab === 'family' && (
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-6 animate-in fade-in">
-                    <h3 className="text-lg font-bold text-gray-900 border-b pb-3">Family & Household Ties</h3>
+                    <h3 className="text-lg font-bold text-gray-900 border-b pb-3">Hubungan Keluarga & Rumah Tangga</h3>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="p-5 border border-gray-200 rounded-xl bg-gray-50">
                             <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">Assign to Family Group</label>
+                                <label className="block text-sm font-semibold text-gray-700 mb-2">Gabungkan ke Kelompok Keluarga</label>
                                 <select
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
                                     value={member.familyId || ''}
                                     onChange={handleAssignFamily}
                                 >
-                                    <option value="">-- No Family (Individual) --</option>
+                                    <option value="">-- Belum Tergabung (Individu) --</option>
                                     {families.map(f => (
                                         <option key={f.id} value={f.id}>{f.name}</option>
                                     ))}
                                 </select>
-                                <p className="text-xs text-gray-500 mt-2">Connecting to a family group synchronizes billing and records.</p>
+                                <p className="text-xs text-gray-500 mt-2">Menghubungkan ke keluarga akan menyinkronkan data Kartu Keluarga Jemaat (KKJ).</p>
                             </div>
 
                             <div className="pt-4 mt-4 border-t border-gray-200">
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">Or Create a New Family</label>
+                                <label className="block text-sm font-semibold text-gray-700 mb-2">Atau Buat Keluarga Baru</label>
                                 <div className="flex gap-2">
-                                    <Input placeholder="e.g. Keluarga Panjaitan" value={newFamilyName} onChange={e => setNewFamilyName(e.target.value)} />
-                                    <Button onClick={handleCreateFamily} disabled={!newFamilyName.trim()}>Create</Button>
+                                    <Input placeholder="Contoh: Keluarga Panjaitan" value={newFamilyName} onChange={e => setNewFamilyName(e.target.value)} />
+                                    <Button onClick={handleCreateFamily} disabled={!newFamilyName.trim()}>Buat</Button>
                                 </div>
                             </div>
                         </div>

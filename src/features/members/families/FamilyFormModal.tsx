@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Wand2, Building2, MapPin, Phone, Calendar, UserCheck } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
+import RayonSelect from '../../../components/ui/RayonSelect';
 import api from '../../../lib/axios';
 
 interface FamilyFormModalProps {
@@ -229,10 +230,9 @@ export default function FamilyFormModal({
               <label className="block text-sm font-semibold text-gray-700 mb-1">
                 Rayon / Sektor Wilayah
               </label>
-              <Input
-                placeholder="Contoh: Rayon 1 / Wilayah Barat"
+              <RayonSelect
                 value={formData.rayon}
-                onChange={(e) => setFormData({ ...formData, rayon: e.target.value })}
+                onChange={(val) => setFormData({ ...formData, rayon: val })}
               />
             </div>
 

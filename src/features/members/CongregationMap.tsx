@@ -25,6 +25,7 @@ import api from '../../lib/axios';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import LocationPickerModal from './LocationPickerModal';
+import RayonManagerModal from './RayonManagerModal';
 import { resolveFileUrl } from '../../lib/config';
 import {
   UNASSIGNED_RAYON,
@@ -78,6 +79,9 @@ export default function CongregationMap() {
 
   // Modal State for Church HQ Location Picker
   const [churchPickerOpen, setChurchPickerOpen] = useState<boolean>(false);
+  // Modal State for Master Rayon Manager
+  const [rayonManagerOpen, setRayonManagerOpen] = useState<boolean>(false);
+  const [masterRayonColors, setMasterRayonColors] = useState<Record<string, string>>({});
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -97,8 +101,20 @@ export default function CongregationMap() {
       if (statusFilter) params.status = statusFilter;
       if (hasCoordsFilter) params.hasCoordinates = hasCoordsFilter;
 
-      const res = await api.get('/members/map', { params });
-      setMapData(res.data);
+      const [res, rayonsRes] = await Promise.allSettled([
+        api.get('/members/map', { params }),
+        api.get('/members/rayons'),
+      ]);
+      if (res.status === 'fulfilled') {
+        setMapData(res.value.data);
+      }
+      if (rayonsRes.status === 'fulfilled' && Array.isArray(rayonsRes.value.data)) {
+        const customColors: Record<string, string> = {};
+        rayonsRes.value.data.forEach((r: any) => {
+          if (r.name && r.color) customColors[r.name.trim()] = r.color;
+        });
+        setMasterRayonColors(customColors);
+      }
     } catch (err: any) {
       console.error(err);
     } finally {
@@ -121,11 +137,14 @@ export default function CongregationMap() {
   // All members from current server query
   const allMembers: any[] = useMemo(() => mapData?.members || [], [mapData]);
 
-  // Deterministic color map for every Rayon
+  // Deterministic color map for every Rayon (honors custom colors configured in Master Rayon)
   const rayonColorMap = useMemo(() => {
     const names = allMembers.map((m) => normalizeRayon(m.rayon));
-    return buildRayonColorMap(names);
-  }, [allMembers]);
+    return {
+      ...buildRayonColorMap(names),
+      ...masterRayonColors,
+    };
+  }, [allMembers, masterRayonColors]);
 
   // Per-Rayon summary for Sidebar & Dropdown
   const rayonStats: RayonStat[] = useMemo(() => {
@@ -648,7 +667,11 @@ export default function CongregationMap() {
             Visualisasi distribusi lokasi tempat tinggal jemaat dan pemetaan wilayah rayon.
           </p>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <Button variant="outline" onClick={() => setRayonManagerOpen(true)}>
+            <Layers className="w-4 h-4 mr-2 text-purple-600" />
+            Master Rayon
+          </Button>
           <Button variant="outline" onClick={() => setChurchPickerOpen(true)}>
             <Building2 className="w-4 h-4 mr-2 text-blue-600" />
             Set Lokasi Gereja (HQ)
@@ -1127,6 +1150,12 @@ export default function CongregationMap() {
           address: mapData?.tenantHQ?.address,
           name: mapData?.tenantHQ?.name || 'Gereja Pusat (HQ)',
         }}
+      />
+      {/* Master Rayon Manager Modal */}
+      <RayonManagerModal
+        isOpen={rayonManagerOpen}
+        onClose={() => setRayonManagerOpen(false)}
+        onChanged={fetchMapData}
       />
     </div>
   );

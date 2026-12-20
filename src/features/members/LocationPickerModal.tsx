@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import RayonSelect from '../../components/ui/RayonSelect';
 import { X, MapPin, Search, Navigation } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -299,10 +300,9 @@ export default function LocationPickerModal({
 
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-1">Rayon / Sektor Wilayah</label>
-              <Input
-                placeholder="e.g. Rayon 1 / Sektor Barat"
+              <RayonSelect
                 value={rayon}
-                onChange={(e) => setRayon(e.target.value)}
+                onChange={setRayon}
               />
             </div>
 
